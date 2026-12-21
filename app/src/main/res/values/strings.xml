@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Photos</string>
+    <string name="take_photo">Prendre une photo</string>
+    <string name="permission_denied">Permission refusée : impossible d\'utiliser l\'appareil photo.</string>
+</resources>
