@@ -5,8 +5,12 @@ Application Android simple qui prend des photos et les enregistre directement da
 
 ## Changer le dossier
 
-Modifie la constante `FOLDER_NAME` dans
-`app/src/main/java/com/example/photos/MainActivity.kt`.
+Appuie sur **📁 Choisir le dossier** en haut de l'écran et sélectionne (ou crée) le
+dossier voulu, y compris sur une carte SD. Le choix est mémorisé : toutes les photos
+suivantes y sont enregistrées, même après avoir fermé l'appli ou redémarré le téléphone.
+
+Tant qu'aucun dossier n'a été choisi, les photos vont dans `Pictures/MesPhotos`
+(constante `FOLDER_NAME` dans `app/src/main/java/com/example/photos/MainActivity.kt`).
 
 ## Récupérer l'APK
 
