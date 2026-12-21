@@ -12,6 +12,14 @@ suivantes y sont enregistrées, même après avoir fermé l'appli ou redémarré
 Tant qu'aucun dossier n'a été choisi, les photos vont dans `Pictures/MesPhotos`
 (constante `FOLDER_NAME` dans `app/src/main/java/com/example/photos/MainActivity.kt`).
 
+## Galerie par dossier
+
+Le bouton **🖼 Galerie** affiche la liste des dossiers du téléphone qui contiennent des
+photos, avec une miniature et le nombre de photos. Le dossier de destination est en tête
+de liste (★). Appuie sur un dossier pour voir uniquement ses photos, puis sur une photo
+pour l'afficher en plein écran : glisse à gauche ou à droite pour passer aux autres photos
+du même dossier.
+
 ## Déplacer automatiquement les photos de l'appareil photo
 
 Active l'interrupteur **Déplacer auto. les photos de l'appareil photo**. Ensuite, chaque

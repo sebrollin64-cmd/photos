@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
         setContentView(binding.root)
 
         binding.captureButton.setOnClickListener { takePhoto() }
+        binding.galleryButton.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
         binding.chooseFolderButton.setOnClickListener {
             folderPicker.launch(PhotoStorage.chosenFolder(this))
         }

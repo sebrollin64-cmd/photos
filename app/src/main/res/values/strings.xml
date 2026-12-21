@@ -14,4 +14,21 @@
     <string name="auto_move_dialog_title">Accès à tous les fichiers</string>
     <string name="auto_move_dialog_message">Pour déplacer les photos de l\'appareil photo sans te demander confirmation à chaque fois, Android exige l\'autorisation « Accès à tous les fichiers ».\n\nDans l\'écran suivant, active l\'option pour Photos puis reviens dans l\'appli.</string>
     <string name="auto_move_dialog_ok">Ouvrir les réglages</string>
+    <string name="open_gallery">🖼 Galerie</string>
+    <string name="gallery_title">Galerie</string>
+    <string name="back">Retour</string>
+    <string name="gallery_allow">Autoriser</string>
+    <string name="gallery_no_permission">L\'appli a besoin d\'accéder à tes photos pour afficher la galerie.</string>
+    <string name="gallery_partial">Accès limité : seules les photos que tu as sélectionnées sont visibles.</string>
+    <string name="gallery_empty">Aucune photo trouvée sur le téléphone.</string>
+    <string name="folder_empty">Ce dossier ne contient plus de photos.</string>
+    <string name="gallery_destination">★ Dossier de destination</string>
+    <plurals name="folder_count">
+        <item quantity="one">%d dossier</item>
+        <item quantity="other">%d dossiers</item>
+    </plurals>
+    <plurals name="photo_count">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
 </resources>

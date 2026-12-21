@@ -1,0 +1,133 @@
+package com.example.photos
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.ContextCompat
+import java.io.File
+
+/** A folder that contains photos. */
+data class PhotoFolder(
+    val bucketId: Long,
+    val name: String,
+    /** e.g. "Pictures/MesPhotos" */
+    val path: String,
+    val count: Int,
+    val cover: Uri,
+    val isDestination: Boolean,
+)
+
+/** Reads the phone photo library (MediaStore). */
+object Gallery {
+
+    enum class Access { FULL, PARTIAL, NONE }
+
+    /** Permissions to ask to see the photos. */
+    val permissions: Array<String>
+        get() = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+
+    fun access(context: Context): Access {
+        fun granted(p: String) =
+            ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) return Access.FULL
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && granted(Manifest.permission.READ_MEDIA_IMAGES) -> Access.FULL
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && granted(Manifest.permission.READ_EXTERNAL_STORAGE) -> Access.FULL
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> Access.PARTIAL
+            else -> Access.NONE
+        }
+    }
+
+    private val collection: Uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+
+    @Suppress("DEPRECATION")
+    private val dataColumn = MediaStore.Images.Media.DATA
+
+    private const val SORT_NEWEST =
+        "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
+
+    /** Every folder with at least one photo; the destination folder first, then newest first. */
+    fun folders(context: Context): List<PhotoFolder> {
+        val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Images.Media.RELATIVE_PATH
+        } else {
+            dataColumn
+        }
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.BUCKET_ID,
+            MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+            pathColumn,
+        )
+        val destination = destinationPath(context)
+
+        // Rows come newest first, so the first photo seen in a folder is its cover
+        val byBucket = LinkedHashMap<Long, PhotoFolder>()
+        context.contentResolver.query(collection, projection, null, null, SORT_NEWEST)?.use { c ->
+            while (c.moveToNext()) {
+                val bucketId = c.getLong(1)
+                val existing = byBucket[bucketId]
+                if (existing != null) {
+                    byBucket[bucketId] = existing.copy(count = existing.count + 1)
+                    continue
+                }
+                val path = folderPath(c.getString(3))
+                byBucket[bucketId] = PhotoFolder(
+                    bucketId = bucketId,
+                    name = c.getString(2) ?: path.substringAfterLast('/').ifEmpty { "Sans nom" },
+                    path = path,
+                    count = 1,
+                    cover = ContentUris.withAppendedId(collection, c.getLong(0)),
+                    isDestination = destination != null && path.equals(destination, ignoreCase = true),
+                )
+            }
+        }
+        return byBucket.values.sortedByDescending { it.isDestination } // stable: keeps newest-first order
+    }
+
+    /** Photos of one folder, newest first. */
+    fun photos(context: Context, bucketId: Long): List<Uri> {
+        val result = ArrayList<Uri>()
+        context.contentResolver.query(
+            collection,
+            arrayOf(MediaStore.Images.Media._ID),
+            "${MediaStore.Images.Media.BUCKET_ID} = ?",
+            arrayOf(bucketId.toString()),
+            SORT_NEWEST,
+        )?.use { c ->
+            while (c.moveToNext()) result += ContentUris.withAppendedId(collection, c.getLong(0))
+        }
+        return result
+    }
+
+    /** "DCIM/Camera/" (Android 10+) or "/storage/emulated/0/DCIM/Camera/x.jpg" -> "DCIM/Camera". */
+    private fun folderPath(raw: String?): String {
+        raw ?: return ""
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return raw.trim('/')
+        val dir = File(raw).parent ?: return ""
+        @Suppress("DEPRECATION")
+        val root = Environment.getExternalStorageDirectory().absolutePath
+        return dir.removePrefix(root).trim('/')
+    }
+
+    /** The destination folder as a path like "Pictures/MesPhotos" (internal storage only). */
+    private fun destinationPath(context: Context): String? {
+        val folder = PhotoStorage.chosenFolder(context)
+            ?: return "${Environment.DIRECTORY_PICTURES}/${PhotoStorage.FOLDER_NAME}"
+        val name = PhotoStorage.displayName(context, folder)
+        return if (name.startsWith("Carte SD/")) null else name.trim('/')
+    }
+}
