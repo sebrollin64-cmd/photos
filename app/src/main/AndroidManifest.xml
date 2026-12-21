@@ -1,16 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
 
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Nécessaire uniquement sur Android 9 et inférieur pour écrire dans le dossier Pictures -->
+    <!-- Écriture dans Pictures (Android 9 et moins) et suppression des originaux (Android 10) -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
+        android:maxSdkVersion="29" />
+    <!-- Lecture des photos de l'appareil photo (option de déplacement automatique) -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 11+ : déplacer les photos de l'appareil photo sans confirmation à chaque fois -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
 
     <application
         android:allowBackup="true"
+        android:requestLegacyExternalStorage="true"
         android:icon="@android:drawable/ic_menu_camera"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.NoActionBar">

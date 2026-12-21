@@ -1,17 +1,13 @@
 package com.example.photos
 
 import android.Manifest
-import android.content.ContentValues
-import android.content.Context
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.DocumentsContract
-import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -22,10 +18,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import com.example.photos.databinding.ActivityMainBinding
-import java.io.File
-import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -33,27 +26,13 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "Photos"
-
-        /**
-         * Dossier par défaut (dans "Pictures") tant qu'aucun dossier n'a été choisi
-         * avec le bouton "Choisir le dossier".
-         * Résultat sur le téléphone : /storage/emulated/0/Pictures/MesPhotos
-         */
-        const val FOLDER_NAME = "MesPhotos"
-
-        private const val PREFS = "settings"
-        private const val KEY_FOLDER_URI = "folder_uri"
     }
 
     private lateinit var binding: ActivityMainBinding
     private var imageCapture: ImageCapture? = null
 
-    private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-
-    /** Dossier choisi par l'utilisateur (null = dossier par défaut). */
-    private var chosenFolder: Uri?
-        get() = prefs.getString(KEY_FOLDER_URI, null)?.let(Uri::parse)
-        set(value) = prefs.edit { putString(KEY_FOLDER_URI, value?.toString()) }
+    /** True while the user is in the "All files access" settings screen. */
+    private var waitingForAllFilesAccess = false
 
     private val requiredPermissions: Array<String>
         get() = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
@@ -71,29 +50,44 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    /** Sélecteur de dossier Android. */
+    /** Read permission for the auto-move option. */
+    private val readPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            if (!AutoMove.needsAllFilesAccess && !result.values.all { it }) {
+                autoMoveFailed(getString(R.string.auto_move_permission_denied))
+            } else {
+                continueEnablingAutoMove()
+            }
+        }
+
+    /** Android folder picker. */
     private val folderPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri == null) return@registerForActivityResult // annulé : on garde le choix actuel
+            if (uri == null) return@registerForActivityResult // cancelled: keep the current choice
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             try {
-                // Garde l'accès au dossier même après redémarrage de l'appli / du téléphone
+                // Keep access to the folder after the app or the phone restarts
                 contentResolver.takePersistableUriPermission(uri, flags)
             } catch (e: SecurityException) {
-                Log.e(TAG, "Impossible de garder l'accès au dossier", e)
+                Log.e(TAG, "Cannot keep access to the folder", e)
                 Toast.makeText(this, "Ce dossier ne peut pas être utilisé", Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
             }
-            // Libère l'accès à l'ancien dossier
-            chosenFolder?.takeIf { it != uri }?.let { old ->
+            // Release the previous folder
+            PhotoStorage.chosenFolder(this)?.takeIf { it != uri }?.let { old ->
                 try {
                     contentResolver.releasePersistableUriPermission(old, flags)
                 } catch (_: SecurityException) {
                 }
             }
-            chosenFolder = uri
-            updateFolderLabel()
-            Toast.makeText(this, "Dossier : ${folderDisplayName()}", Toast.LENGTH_SHORT).show()
+            PhotoStorage.setChosenFolder(this, uri)
+            if (AutoMove.isEnabled(this) && PhotoStorage.isCameraFolder(uri)) {
+                AutoMove.disable(this)
+                Toast.makeText(this, R.string.auto_move_camera_folder, Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Dossier : ${PhotoStorage.displayName(this)}", Toast.LENGTH_SHORT).show()
+            }
+            updateUi()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,10 +95,19 @@ class MainActivity : ComponentActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        checkFolderStillAccessible()
-        updateFolderLabel()
         binding.captureButton.setOnClickListener { takePhoto() }
-        binding.chooseFolderButton.setOnClickListener { folderPicker.launch(chosenFolder) }
+        binding.chooseFolderButton.setOnClickListener {
+            folderPicker.launch(PhotoStorage.chosenFolder(this))
+        }
+        // Click (not "checked changed") so updateUi() can set the switch without side effects
+        binding.autoMoveSwitch.setOnClickListener {
+            if (binding.autoMoveSwitch.isChecked) {
+                startEnablingAutoMove()
+            } else {
+                AutoMove.disable(this)
+                updateUi()
+            }
+        }
 
         if (allPermissionsGranted()) {
             startCamera()
@@ -113,34 +116,99 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (waitingForAllFilesAccess) {
+            // Back from the "All files access" settings screen
+            waitingForAllFilesAccess = false
+            if (AutoMove.hasAllFilesAccess()) {
+                finishEnablingAutoMove()
+            } else {
+                autoMoveFailed(getString(R.string.auto_move_all_files_denied))
+            }
+        } else if (AutoMove.isEnabled(this)) {
+            if (AutoMove.hasPermissions(this)) {
+                AutoMove.schedule(this) // also moves right away what is waiting
+            } else {
+                AutoMove.disable(this)
+                Toast.makeText(this, R.string.auto_move_permission_lost, Toast.LENGTH_LONG).show()
+            }
+        }
+        updateUi()
+    }
+
     private fun allPermissionsGranted() = requiredPermissions.all {
         ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
     }
 
-    /** Si l'accès au dossier choisi a été perdu, on revient au dossier par défaut. */
-    private fun checkFolderStillAccessible() {
-        val uri = chosenFolder ?: return
-        val stillGranted = contentResolver.persistedUriPermissions.any {
-            it.uri == uri && it.isWritePermission
-        }
-        if (!stillGranted) chosenFolder = null
-    }
-
-    private fun folderDisplayName(): String {
-        val uri = chosenFolder ?: return "Pictures/$FOLDER_NAME"
-        // Exemple d'identifiant : "primary:DCIM/Vacances" -> "DCIM/Vacances"
-        val docId = DocumentsContract.getTreeDocumentId(uri)
-        val path = docId.substringAfter(':', docId)
-        val volume = docId.substringBefore(':', "")
-        return when {
-            volume == "primary" || volume.isEmpty() -> path.ifEmpty { "Stockage interne" }
-            else -> "Carte SD/$path"
+    private fun updateUi() {
+        binding.folderLabel.text = "Dossier : ${PhotoStorage.displayName(this)}"
+        val enabled = AutoMove.isEnabled(this)
+        binding.autoMoveSwitch.isChecked = enabled
+        binding.autoMoveStatus.text = if (enabled) {
+            getString(R.string.auto_move_status, AutoMove.movedCount(this))
+        } else {
+            getString(R.string.auto_move_off)
         }
     }
 
-    private fun updateFolderLabel() {
-        binding.folderLabel.text = "Dossier : ${folderDisplayName()}"
+    // --- Auto-move option: permissions step by step ---
+
+    private fun startEnablingAutoMove() {
+        if (PhotoStorage.isCameraFolder(PhotoStorage.chosenFolder(this))) {
+            autoMoveFailed(getString(R.string.auto_move_camera_folder))
+            return
+        }
+        val missing = AutoMove.runtimePermissions.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            readPermissionLauncher.launch(missing.toTypedArray())
+        } else {
+            continueEnablingAutoMove()
+        }
     }
+
+    private fun continueEnablingAutoMove() {
+        if (AutoMove.hasAllFilesAccess()) {
+            finishEnablingAutoMove()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.auto_move_dialog_title)
+            .setMessage(R.string.auto_move_dialog_message)
+            .setPositiveButton(R.string.auto_move_dialog_ok) { _, _ -> openAllFilesAccessSettings() }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                autoMoveFailed(getString(R.string.auto_move_all_files_denied))
+            }
+            .setOnCancelListener { autoMoveFailed(getString(R.string.auto_move_all_files_denied)) }
+            .show()
+    }
+
+    private fun openAllFilesAccessSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        waitingForAllFilesAccess = true
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
+    }
+
+    private fun finishEnablingAutoMove() {
+        AutoMove.enable(this)
+        updateUi()
+        Toast.makeText(this, R.string.auto_move_enabled, Toast.LENGTH_LONG).show()
+    }
+
+    private fun autoMoveFailed(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        updateUi()
+    }
+
+    // --- Camera ---
 
     private fun startCamera() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
@@ -160,7 +228,7 @@ class MainActivity : ComponentActivity() {
                     this, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture
                 )
             } catch (e: Exception) {
-                Log.e(TAG, "Impossible de démarrer la caméra", e)
+                Log.e(TAG, "Cannot start the camera", e)
                 Toast.makeText(this, "Erreur caméra : ${e.message}", Toast.LENGTH_LONG).show()
             }
         }, ContextCompat.getMainExecutor(this))
@@ -168,85 +236,41 @@ class MainActivity : ComponentActivity() {
 
     private fun takePhoto() {
         val imageCapture = imageCapture ?: return
-        val name = "IMG_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
-            .format(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val name = "IMG_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now) + ".jpg"
 
-        val outputOptions: ImageCapture.OutputFileOptions
-        var legacyFile: File? = null
-        var stream: OutputStream? = null
-        var createdDoc: Uri? = null
-        val folder = chosenFolder
-
-        if (folder != null) {
-            // Dossier choisi par l'utilisateur
-            try {
-                val parent = DocumentsContract.buildDocumentUriUsingTree(
-                    folder, DocumentsContract.getTreeDocumentId(folder)
-                )
-                createdDoc = DocumentsContract.createDocument(contentResolver, parent, "image/jpeg", "$name.jpg")
-                stream = createdDoc?.let { contentResolver.openOutputStream(it) }
-            } catch (e: Exception) {
-                Log.e(TAG, "Impossible d'écrire dans le dossier choisi", e)
-            }
-            if (stream == null) {
-                createdDoc?.let { runCatching { DocumentsContract.deleteDocument(contentResolver, it) } }
-                Toast.makeText(
-                    this, "Dossier inaccessible. Choisis un autre dossier.", Toast.LENGTH_LONG
-                ).show()
-                return
-            }
-            outputOptions = ImageCapture.OutputFileOptions.Builder(stream).build()
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Android 10+ : MediaStore, enregistré dans Pictures/MesPhotos
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$FOLDER_NAME")
-            }
-            outputOptions = ImageCapture.OutputFileOptions.Builder(
-                contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
-            ).build()
-        } else {
-            // Android 9 et inférieur : écriture directe dans le fichier
-            @Suppress("DEPRECATION")
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                FOLDER_NAME
-            )
-            if (!dir.exists()) dir.mkdirs()
-            legacyFile = File(dir, "$name.jpg")
-            outputOptions = ImageCapture.OutputFileOptions.Builder(legacyFile).build()
+        val target = PhotoStorage.newImage(this, name, "image/jpeg", now)
+        if (target == null) {
+            Toast.makeText(this, "Dossier inaccessible. Choisis un autre dossier.", Toast.LENGTH_LONG).show()
+            updateUi()
+            return
         }
+        val folderName = PhotoStorage.displayName(this)
 
-        val folderName = folderDisplayName()
         binding.captureButton.isEnabled = false
         imageCapture.takePicture(
-            outputOptions,
+            ImageCapture.OutputFileOptions.Builder(target.stream).build(),
             ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    runCatching { stream?.close() }
                     binding.captureButton.isEnabled = true
-                    legacyFile?.let {
-                        // Rend la photo visible dans la galerie
-                        MediaScannerConnection.scanFile(
-                            this@MainActivity, arrayOf(it.absolutePath), arrayOf("image/jpeg"), null
-                        )
+                    try {
+                        target.commit()
+                        Toast.makeText(
+                            this@MainActivity, "Photo enregistrée dans $folderName", Toast.LENGTH_SHORT
+                        ).show()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Cannot finish saving the photo", e)
+                        target.abort()
+                        Toast.makeText(this@MainActivity, "Erreur : ${e.message}", Toast.LENGTH_LONG).show()
                     }
-                    Toast.makeText(
-                        this@MainActivity, "Photo enregistrée dans $folderName", Toast.LENGTH_SHORT
-                    ).show()
                 }
 
                 override fun onError(exc: ImageCaptureException) {
-                    runCatching { stream?.close() }
-                    // Supprime le fichier vide créé dans le dossier choisi
-                    createdDoc?.let { runCatching { DocumentsContract.deleteDocument(contentResolver, it) } }
+                    target.abort()
                     binding.captureButton.isEnabled = true
-                    Log.e(TAG, "Échec de la prise de photo", exc)
-                    Toast.makeText(
-                        this@MainActivity, "Erreur : ${exc.message}", Toast.LENGTH_LONG
-                    ).show()
+                    Log.e(TAG, "Photo capture failed", exc)
+                    Toast.makeText(this@MainActivity, "Erreur : ${exc.message}", Toast.LENGTH_LONG).show()
                 }
             }
         )

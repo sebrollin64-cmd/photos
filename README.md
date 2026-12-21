@@ -12,6 +12,20 @@ suivantes y sont enregistrées, même après avoir fermé l'appli ou redémarré
 Tant qu'aucun dossier n'a été choisi, les photos vont dans `Pictures/MesPhotos`
 (constante `FOLDER_NAME` dans `app/src/main/java/com/example/photos/MainActivity.kt`).
 
+## Déplacer automatiquement les photos de l'appareil photo
+
+Active l'interrupteur **Déplacer auto. les photos de l'appareil photo**. Ensuite, chaque
+nouvelle photo prise avec l'appli appareil photo du téléphone (dossier `DCIM/Camera`)
+est déplacée dans le dossier choisi, même quand l'appli est fermée. Le déplacement se
+fait en général quelques secondes après la photo, et au plus tard dans les 15 minutes.
+
+- Seules les photos prises **après** l'activation sont déplacées : les anciennes ne bougent pas.
+- L'original n'est supprimé qu'une fois la copie terminée et vérifiée.
+- Les vidéos ne sont pas déplacées.
+- Sur Android 11 et plus, l'appli demande l'autorisation **« Accès à tous les fichiers »** :
+  sans elle, Android demanderait une confirmation pour chaque photo à supprimer.
+- Le dossier de destination ne peut pas être `DCIM/Camera` lui-même.
+
 ## Récupérer l'APK
 
 Chaque push déclenche le workflow GitHub Actions **Build APK**

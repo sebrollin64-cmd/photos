@@ -3,4 +3,15 @@
     <string name="take_photo">Prendre une photo</string>
     <string name="choose_folder">📁 Choisir le dossier</string>
     <string name="permission_denied">Permission refusée : impossible d\'utiliser l\'appareil photo.</string>
+    <string name="auto_move_switch">Déplacer auto. les photos de l\'appareil photo</string>
+    <string name="auto_move_off">Les nouvelles photos de DCIM/Camera restent où elles sont.</string>
+    <string name="auto_move_status">Actif : les nouvelles photos de DCIM/Camera vont dans ce dossier. Déplacées : %1$d</string>
+    <string name="auto_move_enabled">Option activée : les prochaines photos de l\'appareil photo seront déplacées.</string>
+    <string name="auto_move_permission_denied">Permission refusée : impossible de lire les photos de l\'appareil photo.</string>
+    <string name="auto_move_all_files_denied">Sans « Accès à tous les fichiers », l\'appli ne peut pas déplacer les photos.</string>
+    <string name="auto_move_permission_lost">Permission retirée : déplacement automatique désactivé.</string>
+    <string name="auto_move_camera_folder">Le dossier choisi est celui de l\'appareil photo : choisis un autre dossier pour le déplacement automatique.</string>
+    <string name="auto_move_dialog_title">Accès à tous les fichiers</string>
+    <string name="auto_move_dialog_message">Pour déplacer les photos de l\'appareil photo sans te demander confirmation à chaque fois, Android exige l\'autorisation « Accès à tous les fichiers ».\n\nDans l\'écran suivant, active l\'option pour Photos puis reviens dans l\'appli.</string>
+    <string name="auto_move_dialog_ok">Ouvrir les réglages</string>
 </resources>
