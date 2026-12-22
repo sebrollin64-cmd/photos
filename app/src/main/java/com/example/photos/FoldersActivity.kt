@@ -2,6 +2,7 @@ package com.example.photos
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,28 +13,70 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
-import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
-import com.example.photos.databinding.ActivityListBinding
-import com.example.photos.databinding.ItemSavedFolderBinding
+import com.example.photos.databinding.ActivityFoldersBinding
+import com.example.photos.databinding.ItemFolderCardBinding
+import com.example.photos.databinding.ItemNewFolderCardBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * "Mes dossiers": the list of destination folders.
- * Tap = save photos there, + = new folder, trash = remove (with or without its photos).
+ * "Mes dossiers": the folders where photos can be saved, as cards with their last photo.
+ * Touch = save the next photos there, "+" = new folder, ⋮ = rename or delete.
  */
 class FoldersActivity : ComponentActivity() {
 
-    private lateinit var binding: ActivityListBinding
+    companion object {
+        /** Opens the "new folder" window right away. */
+        const val EXTRA_NEW = "new"
+
+        /** Emoji shown on an empty folder, chosen from words of its name. */
+        private val EMOJIS = listOf(
+            listOf("vacance", "plage", "mer", "été") to "🏖",
+            listOf("voyage", "trip", "vol") to "✈️",
+            listOf("famil", "parent", "enfant") to "👨‍👩‍👧",
+            listOf("bébé", "bebe", "naissance") to "👶",
+            listOf("chat", "chien", "animal", "animaux") to "🐾",
+            listOf("travail", "boulot", "bureau", "pro") to "💼",
+            listOf("fête", "fete", "anniv", "soirée") to "🎉",
+            listOf("noël", "noel") to "🎄",
+            listOf("mariage") to "💍",
+            listOf("recette", "cuisine", "repas", "resto") to "🍽",
+            listOf("maison", "déco", "jardin", "travaux") to "🏠",
+            listOf("sport", "foot", "match", "vélo") to "⚽",
+            listOf("ami", "copain", "pote") to "🤗",
+            listOf("nature", "montagne", "rando", "fleur") to "🌿",
+            listOf("voiture", "auto", "moto") to "🚗",
+            listOf("document", "papier", "facture", "ticket") to "🧾",
+        )
+        private val COLORS = intArrayOf(
+            0xFF5C6BC0.toInt(), 0xFF26A69A.toInt(), 0xFFEF5350.toInt(), 0xFFAB47BC.toInt(),
+            0xFF42A5F5.toInt(), 0xFFFF7043.toInt(), 0xFF66BB6A.toInt(), 0xFFEC407A.toInt(),
+        )
+        private val SUGGESTIONS = listOf(
+            "🏖 Vacances", "👨‍👩‍👧 Famille", "🐾 Animaux", "🎉 Fêtes", "✈️ Voyages",
+            "💼 Travail", "🍽 Recettes", "🏠 Maison", "🧾 Documents",
+        )
+
+        fun emojiFor(name: String): String {
+            val n = name.lowercase()
+            return EMOJIS.firstOrNull { (words, _) -> words.any { n.contains(it) } }?.second ?: "📁"
+        }
+    }
+
+    private lateinit var binding: ActivityFoldersBinding
 
     /** Folder waiting for the system "delete these photos?" confirmation (Android 11+). */
     private var pendingDelete: SavedFolder? = null
@@ -62,27 +105,25 @@ class FoldersActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityListBinding.inflate(layoutInflater)
+        binding = ActivityFoldersBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.title.setText(R.string.folders_title)
         binding.backButton.setOnClickListener { finish() }
-        binding.list.layoutManager = LinearLayoutManager(this)
-        binding.footer.visibility = View.VISIBLE
-        binding.newFolderButton.setOnClickListener { askNewFolderName() }
+        binding.list.layoutManager = GridLayoutManager(this, 2)
         binding.pickFolderButton.setOnClickListener { folderPicker.launch(null) }
 
         // To show photo counts and covers for folders filled by other apps
         if (Gallery.access(this) == Gallery.Access.NONE) readPermission.launch(Gallery.permissions)
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_NEW, false)) askNewFolderName()
     }
 
     override fun onResume() {
         super.onResume()
-        // Back from the settings screen: delete the folder we were asked to
-        waitingForAccess?.let { folder ->
+        // Back from the settings screen: finish what we were asked to do
+        waitingForAccess?.let { action ->
             waitingForAccess = null
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()) {
-                deleteWithPhotos(folder)
+                action()
             } else {
                 toast(getString(R.string.folder_delete_access_denied))
             }
@@ -90,17 +131,24 @@ class FoldersActivity : ComponentActivity() {
         load()
     }
 
-    private class Row(val folder: SavedFolder, val photos: List<Uri>, val isCurrent: Boolean)
+    private class Row(val folder: SavedFolder, val count: Int, val cover: Uri?, val isCurrent: Boolean)
 
     private fun load() {
         lifecycleScope.launch {
+            val current = PhotoStorage.current(this@FoldersActivity)
+            binding.currentName.text = PhotoStorage.name(current)
             val rows = withContext(Dispatchers.IO) {
-                val current = PhotoStorage.current(this@FoldersActivity)
-                PhotoStorage.folders(this@FoldersActivity).map {
-                    Row(it, PhotoStorage.photosIn(this@FoldersActivity, it), it.id == current.id)
+                PhotoStorage.folders(this@FoldersActivity).map { f ->
+                    val path = f.relativePath
+                    if (path != null) {
+                        val (count, cover) = Gallery.summaryOf(this@FoldersActivity, path)
+                        Row(f, count, cover, f.id == current.id)
+                    } else {
+                        val photos = PhotoStorage.photosIn(this@FoldersActivity, f)
+                        Row(f, photos.size, photos.lastOrNull(), f.id == current.id)
+                    }
                 }
             }
-            binding.subtitle.setText(R.string.folders_subtitle)
             binding.list.adapter = Adapter(rows)
         }
     }
@@ -108,33 +156,68 @@ class FoldersActivity : ComponentActivity() {
     // --- Choose ---
 
     private fun choose(folder: SavedFolder) {
-        PhotoStorage.select(this, folder)
         if (AutoMove.isEnabled(this) && AutoMove.isSourceFolder(this, folder)) {
-            AutoMove.disable(this)
             toast(getString(R.string.auto_move_camera_folder))
-        } else {
-            toast(getString(R.string.folder_chosen, PhotoStorage.displayPath(folder)))
+            return
         }
+        PhotoStorage.select(this, folder)
+        toast(getString(R.string.folder_chosen, PhotoStorage.name(folder)))
         finish()
     }
 
     // --- Create ---
 
-    private fun askNewFolderName() {
+    /** Text field with name ideas under it. */
+    private fun nameField(initial: String, withIdeas: Boolean): Pair<View, EditText> {
+        val d = resources.displayMetrics.density
         val input = EditText(this).apply {
             hint = getString(R.string.new_folder_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setSingleLine()
+            setText(initial)
+            setSelection(initial.length)
         }
-        val container = FrameLayout(this).apply {
-            val m = (20 * resources.displayMetrics.density).toInt()
-            setPadding(m, m / 2, m, 0)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * d).toInt(), (8 * d).toInt(), (20 * d).toInt(), 0)
             addView(input)
         }
+        if (withIdeas) {
+            box.addView(TextView(this).apply {
+                setText(R.string.new_folder_ideas)
+                textSize = 13f
+                setPadding(0, (12 * d).toInt(), 0, (6 * d).toInt())
+            })
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (idea in SUGGESTIONS) {
+                row.addView(TextView(this).apply {
+                    text = idea
+                    textSize = 14f
+                    setBackgroundResource(R.drawable.suggestion_chip)
+                    setPadding((12 * d).toInt(), (7 * d).toInt(), (12 * d).toInt(), (7 * d).toInt())
+                    setOnClickListener {
+                        val name = idea.substringAfter(' ')
+                        input.setText(name)
+                        input.setSelection(name.length)
+                    }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = (8 * d).toInt()
+                })
+            }
+            box.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row)
+            })
+        }
+        return box to input
+    }
+
+    private fun askNewFolderName() {
+        val (view, input) = nameField("", withIdeas = true)
         val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.new_folder_title)
             .setMessage(R.string.new_folder_message)
-            .setView(container)
+            .setView(view)
             .setPositiveButton(R.string.new_folder_create, null) // set below, to keep the dialog open on error
             .setNegativeButton(android.R.string.cancel, null)
             .create()
@@ -147,8 +230,7 @@ class FoldersActivity : ComponentActivity() {
                 } else {
                     val folder = PhotoStorage.create(this, name)
                     dialog.dismiss()
-                    if (AutoMove.isEnabled(this) && AutoMove.isSourceFolder(this, folder)) AutoMove.disable(this)
-                    toast(getString(R.string.new_folder_done, PhotoStorage.displayPath(folder)))
+                    toast(getString(R.string.new_folder_done, PhotoStorage.name(folder)))
                     finish()
                 }
             }
@@ -156,6 +238,98 @@ class FoldersActivity : ComponentActivity() {
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         dialog.show()
         input.requestFocus()
+    }
+
+    // --- Rename ---
+
+    private fun askRename(folder: SavedFolder) {
+        if (folder.treeUri != null) {
+            toast(getString(R.string.rename_picked_folder))
+            return
+        }
+        val (view, input) = nameField(PhotoStorage.name(folder), withIdeas = false)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.rename_title, PhotoStorage.name(folder)))
+            .setView(view)
+            .setPositiveButton(R.string.rename, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = input.text.toString()
+                val error = PhotoStorage.checkName(name)
+                if (error != null) {
+                    input.error = error
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                withAllFilesAccess(R.string.rename_need_access) { rename(folder, name) }
+            }
+        }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        input.requestFocus()
+    }
+
+    private fun rename(folder: SavedFolder, name: String) {
+        lifecycleScope.launch {
+            val (renamed, error) = withContext(Dispatchers.IO) { PhotoStorage.rename(this@FoldersActivity, folder, name) }
+            if (renamed != null) toast(getString(R.string.renamed, PhotoStorage.name(renamed))) else toast(error ?: "")
+            load()
+        }
+    }
+
+    /** Action to run once "All files access" is granted. */
+    private var waitingForAccess: (() -> Unit)? = null
+
+    /**
+     * Android 11+: an app may only rename or delete a folder (and the hidden files Android
+     * leaves in it, such as trashed photos) with "All files access". Asks for it first if needed.
+     */
+    private fun withAllFilesAccess(message: Int, withoutAccess: (() -> Unit)? = null, action: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || android.os.Environment.isExternalStorageManager()) {
+            action()
+            return
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.auto_move_dialog_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.open_settings) { _, _ ->
+                waitingForAccess = action
+                runCatching {
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+                    )
+                }.onFailure {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }
+        if (withoutAccess != null) {
+            dialog.setNegativeButton(R.string.folder_delete_without_access) { _, _ -> withoutAccess() }
+                .setNeutralButton(android.R.string.cancel, null)
+        } else {
+            dialog.setNegativeButton(android.R.string.cancel, null)
+        }
+        dialog.show()
+    }
+
+    // --- ⋮ on a card ---
+
+    private fun showActions(anchor: View, row: Row) {
+        PopupMenu(this, anchor).apply {
+            menu.add(0, 1, 0, R.string.folder_use)
+            menu.add(0, 2, 1, R.string.rename)
+            menu.add(0, 3, 2, R.string.folder_delete)
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    1 -> choose(row.folder)
+                    2 -> askRename(row.folder)
+                    3 -> askDelete(row)
+                }
+                true
+            }
+            show()
+        }
     }
 
     private fun addPickedFolder(uri: Uri) {
@@ -180,7 +354,7 @@ class FoldersActivity : ComponentActivity() {
             toast(getString(R.string.folder_keep_one))
             return
         }
-        val count = row.photos.size
+        val count = row.count
         val name = PhotoStorage.name(folder)
         val builder = AlertDialog.Builder(this)
             .setTitle(getString(R.string.folder_delete_title, name))
@@ -216,39 +390,14 @@ class FoldersActivity : ComponentActivity() {
             .show()
     }
 
-    /** Folder to delete once "All files access" is granted. */
-    private var waitingForAccess: SavedFolder? = null
-
-    /**
-     * Android 11+: an app may only delete a folder (and the hidden files Android leaves in it,
-     * such as trashed photos) with "All files access". Asks for it first if needed.
-     */
     private fun deleteWithAccess(folder: SavedFolder) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || folder.treeUri != null ||
-            android.os.Environment.isExternalStorageManager()
-        ) {
+        if (folder.treeUri != null) {
             deleteWithPhotos(folder)
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.auto_move_dialog_title)
-            .setMessage(R.string.folder_delete_need_access)
-            .setPositiveButton(R.string.open_settings) { _, _ ->
-                waitingForAccess = folder
-                runCatching {
-                    startActivity(
-                        android.content.Intent(
-                            android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                            Uri.parse("package:$packageName"),
-                        )
-                    )
-                }.onFailure {
-                    startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                }
-            }
-            .setNegativeButton(R.string.folder_delete_without_access) { _, _ -> deleteWithPhotos(folder) }
-            .setNeutralButton(android.R.string.cancel, null)
-            .show()
+        withAllFilesAccess(R.string.folder_delete_need_access, withoutAccess = { deleteWithPhotos(folder) }) {
+            deleteWithPhotos(folder)
+        }
     }
 
     private fun deleteWithPhotos(folder: SavedFolder) {
@@ -288,30 +437,56 @@ class FoldersActivity : ComponentActivity() {
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
-    private inner class Adapter(private val rows: List<Row>) : RecyclerView.Adapter<Adapter.Holder>() {
-        inner class Holder(val b: ItemSavedFolderBinding) : RecyclerView.ViewHolder(b.root)
+    private inner class Adapter(private val rows: List<Row>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        inner class NewHolder(val b: ItemNewFolderCardBinding) : RecyclerView.ViewHolder(b.root)
+        inner class Holder(val b: ItemFolderCardBinding) : RecyclerView.ViewHolder(b.root)
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            Holder(ItemSavedFolderBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        // First card: "+ Nouveau dossier"
+        override fun getItemViewType(position: Int) = if (position == 0) 0 else 1
+        override fun getItemCount() = rows.size + 1
 
-        override fun getItemCount() = rows.size
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val inflater = LayoutInflater.from(parent.context)
+            return if (viewType == 0) {
+                NewHolder(ItemNewFolderCardBinding.inflate(inflater, parent, false))
+            } else {
+                Holder(ItemFolderCardBinding.inflate(inflater, parent, false))
+            }
+        }
 
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val row = rows[position]
-            val b = holder.b
-            b.name.text = PhotoStorage.name(row.folder)
-            b.details.text = buildString {
-                append(resources.getQuantityString(R.plurals.photo_count, row.photos.size, row.photos.size))
-                append(" · ").append(PhotoStorage.displayPath(row.folder))
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            if (holder is NewHolder) {
+                holder.b.card.setOnClickListener { askNewFolderName() }
+                return
+            }
+            val row = rows[position - 1]
+            val b = (holder as Holder).b
+            val name = PhotoStorage.name(row.folder)
+            b.name.text = name
+            b.details.text = if (row.count == 0) {
+                getString(R.string.folder_empty_card)
+            } else {
+                resources.getQuantityString(R.plurals.photo_count, row.count, row.count)
             }
             b.currentBadge.visibility = if (row.isCurrent) View.VISIBLE else View.GONE
-            if (row.photos.isNotEmpty()) {
-                b.cover.load(row.photos.last()) { crossfade(true) }
-            } else {
-                b.cover.setImageResource(R.drawable.ic_folder)
+            b.card.setBackgroundResource(if (row.isCurrent) R.drawable.folder_card_current else R.drawable.folder_card)
+            // Rounded top corners, coloured from the name
+            val r = 16 * resources.displayMetrics.density
+            b.cover.background = GradientDrawable().apply {
+                setColor(COLORS[Math.floorMod(name.hashCode(), COLORS.size)])
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
-            b.root.setOnClickListener { choose(row.folder) }
-            b.deleteButton.setOnClickListener { askDelete(row) }
+            b.cover.clipToOutline = true
+            if (row.cover != null) {
+                b.emoji.visibility = View.GONE
+                b.cover.load(row.cover) { crossfade(true) }
+            } else {
+                b.cover.setImageDrawable(null)
+                b.emoji.visibility = View.VISIBLE
+                b.emoji.text = emojiFor(name)
+            }
+            b.card.setOnClickListener { choose(row.folder) }
+            b.moreButton.setOnClickListener { showActions(it, row) }
         }
     }
 }

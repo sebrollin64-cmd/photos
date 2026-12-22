@@ -41,6 +41,8 @@ import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.MirrorMode
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -71,6 +73,9 @@ import coil.ImageLoader
 import coil.decode.VideoFrameDecoder
 import coil.load
 import com.example.photos.databinding.ActivityMainBinding
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -93,12 +98,12 @@ class MainActivity : ComponentActivity() {
         private const val MODE_NIGHT_FUSION = 100
         private const val MODE_PORTRAIT_ML = 101
         private const val MODE_VIDEO = 102
+        private const val NEW_FOLDER = 10_000
+        private const val MANAGE_FOLDERS = 10_001
+        private const val MAX_BURST = 60
     }
 
     private lateinit var binding: ActivityMainBinding
-
-    /** True while the user is in the "All files access" settings screen. */
-    private var waitingForAllFilesAccess = false
 
     private val requiredPermissions: Array<String>
         get() = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
@@ -116,23 +121,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    /** Read permission for the auto-move option. */
-    private val readPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-            if (!AutoMove.needsAllFilesAccess && !result.values.all { it }) {
-                autoMoveFailed(getString(R.string.auto_move_permission_denied))
-            } else {
-                continueEnablingAutoMove()
-            }
-        }
-
     private val audioPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (!granted) Toast.makeText(this, R.string.video_no_audio, Toast.LENGTH_LONG).show()
         }
 
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** Turns auto-move on (asks the permissions step by step). */
+    private val autoMoveEnabler = AutoMoveEnabler(this) { updateUi() }
 
     // --- Settings remembered between launches ---
 
@@ -166,6 +161,23 @@ class MainActivity : ComponentActivity() {
     private var showGrid: Boolean
         get() = prefs.getBoolean("grid", false)
         set(value) = prefs.edit { putBoolean("grid", value) }
+
+    private var showLevel: Boolean
+        get() = prefs.getBoolean("level", false)
+        set(value) = prefs.edit { putBoolean("level", value) }
+
+    /** Look for QR codes in the normal photo mode. */
+    private var scanQr: Boolean
+        get() = prefs.getBoolean("qr", true)
+        set(value) = prefs.edit { putBoolean("qr", value) }
+
+    /** Front camera: keep the photo as seen in the preview (mirror). */
+    private var mirrorSelfie: Boolean
+        get() = prefs.getBoolean("mirror", false)
+        set(value) = prefs.edit { putBoolean("mirror", value) }
+
+    /** True when the photo of the front camera must be mirrored. */
+    private val mirrorNow: Boolean get() = mirrorSelfie && lensFacing == CameraSelector.LENS_FACING_FRONT
 
     /** Portrait mode blur strength, 0…4. */
     private var blurStrength: Int
@@ -254,6 +266,10 @@ class MainActivity : ComponentActivity() {
         binding.flashButton.setOnClickListener { cycleFlash() }
         binding.timerButton.setOnClickListener { cycleTimer() }
         binding.lastPhoto.setOnClickListener { openLastCaptured() }
+        binding.folderLabel.setOnClickListener { if (!locked) showFolderPicker() }
+        binding.autoMoveBox.setOnClickListener { startActivity(Intent(this, AutoMoveActivity::class.java)) }
+        setUpBurst()
+        setUpExposure()
         updateTimerButton()
         binding.previewView.setOnTouchListener { v, event ->
             scaleDetector.onTouchEvent(event)
@@ -273,12 +289,7 @@ class MainActivity : ComponentActivity() {
         })
         // Click (not "checked changed") so updateUi() can set the switch without side effects
         binding.autoMoveSwitch.setOnClickListener {
-            if (binding.autoMoveSwitch.isChecked) {
-                startEnablingAutoMove()
-            } else {
-                AutoMove.disable(this)
-                updateUi()
-            }
+            if (binding.autoMoveSwitch.isChecked) autoMoveEnabler.enable() else autoMoveEnabler.disable()
         }
 
         if (allPermissionsGranted()) {
@@ -290,24 +301,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (waitingForAllFilesAccess) {
-            // Back from the "All files access" settings screen
-            waitingForAllFilesAccess = false
-            if (AutoMove.hasAllFilesAccess()) {
-                finishEnablingAutoMove()
-            } else {
-                autoMoveFailed(getString(R.string.auto_move_all_files_denied))
-            }
-        } else if (AutoMove.isEnabled(this)) {
-            if (AutoMove.hasPermissions(this)) {
-                AutoMove.schedule(this) // also moves right away what is waiting
-            } else {
-                AutoMove.disable(this)
-                Toast.makeText(this, R.string.auto_move_permission_lost, Toast.LENGTH_LONG).show()
-            }
-        }
+        autoMoveEnabler.onResume()
         updateUi()
         updateLastCaptured()
+        if (showLevel) binding.levelView.start()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        binding.levelView.stop()
+        burstActive = false
     }
 
     override fun onStop() {
@@ -335,6 +338,9 @@ class MainActivity : ComponentActivity() {
         PopupMenu(this, binding.menuButton).apply {
             menuInflater.inflate(R.menu.main_menu, menu)
             menu.findItem(R.id.action_grid).isChecked = showGrid
+            menu.findItem(R.id.action_level).isChecked = showLevel
+            menu.findItem(R.id.action_qr).isChecked = scanQr
+            menu.findItem(R.id.action_mirror).isChecked = mirrorSelfie
             menu.findItem(
                 when (aspect) {
                     "16:9" -> R.id.ratio_16_9
@@ -347,6 +353,22 @@ class MainActivity : ComponentActivity() {
                 when (item.itemId) {
                     R.id.action_choose_folder -> startActivity(Intent(this@MainActivity, FoldersActivity::class.java))
                     R.id.action_gallery -> startActivity(Intent(this@MainActivity, GalleryActivity::class.java))
+                    R.id.action_auto_move -> startActivity(Intent(this@MainActivity, AutoMoveActivity::class.java))
+                    R.id.action_level -> {
+                        showLevel = !showLevel
+                        updateUi()
+                        if (showLevel) binding.levelView.start() else binding.levelView.stop()
+                    }
+                    R.id.action_qr -> {
+                        scanQr = !scanQr
+                        Toast.makeText(this@MainActivity, if (scanQr) R.string.qr_on else R.string.qr_off, Toast.LENGTH_SHORT).show()
+                        if (!locked) bindCamera()
+                    }
+                    R.id.action_mirror -> {
+                        mirrorSelfie = !mirrorSelfie
+                        Toast.makeText(this@MainActivity, if (mirrorSelfie) R.string.mirror_on else R.string.mirror_off, Toast.LENGTH_LONG).show()
+                        if (!locked) bindCamera() // videos too
+                    }
                     R.id.action_grid -> {
                         showGrid = !showGrid
                         binding.gridOverlay.visibility = if (showGrid) View.VISIBLE else View.GONE
@@ -372,7 +394,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateUi() {
-        binding.folderLabel.text = "Dossier : ${PhotoStorage.displayName(this)}"
+        binding.folderLabel.text = PhotoStorage.name(PhotoStorage.current(this))
         val enabled = AutoMove.isEnabled(this)
         binding.autoMoveSwitch.isChecked = enabled
         binding.autoMoveStatus.text = if (enabled) {
@@ -381,6 +403,41 @@ class MainActivity : ComponentActivity() {
             getString(R.string.auto_move_off)
         }
         binding.gridOverlay.visibility = if (showGrid) View.VISIBLE else View.GONE
+        binding.levelView.visibility = if (showLevel) View.VISIBLE else View.GONE
+    }
+
+    // --- Quick folder switch (touch the folder name) ---
+
+    private fun showFolderPicker() {
+        val folders = PhotoStorage.folders(this)
+        val currentId = PhotoStorage.current(this).id
+        PopupMenu(this, binding.folderLabel).apply {
+            folders.forEachIndexed { i, f ->
+                val mark = if (f.id == currentId) "✓  " else "     "
+                menu.add(0, i, i, mark + PhotoStorage.name(f))
+            }
+            menu.add(1, NEW_FOLDER, folders.size, getString(R.string.quick_new_folder))
+            menu.add(1, MANAGE_FOLDERS, folders.size + 1, getString(R.string.quick_manage_folders))
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    NEW_FOLDER -> startActivity(
+                        Intent(this@MainActivity, FoldersActivity::class.java).putExtra(FoldersActivity.EXTRA_NEW, true)
+                    )
+                    MANAGE_FOLDERS -> startActivity(Intent(this@MainActivity, FoldersActivity::class.java))
+                    else -> folders.getOrNull(item.itemId)?.let { f ->
+                        if (AutoMove.isEnabled(this@MainActivity) && AutoMove.isSourceFolder(this@MainActivity, f)) {
+                            Toast.makeText(this@MainActivity, R.string.auto_move_camera_folder, Toast.LENGTH_LONG).show()
+                        } else {
+                            PhotoStorage.select(this@MainActivity, f)
+                            updateUi()
+                            Toast.makeText(this@MainActivity, getString(R.string.folder_chosen, PhotoStorage.name(f)), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                true
+            }
+            show()
+        }
     }
 
     // --- Last photo / video thumbnail ---
@@ -420,68 +477,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    // --- Auto-move option: permissions step by step ---
-
-    private fun startEnablingAutoMove() {
-        if (AutoMove.isSourceFolder(this, PhotoStorage.current(this))) {
-            autoMoveFailed(getString(R.string.auto_move_camera_folder))
-            return
-        }
-        val missing = AutoMove.runtimePermissions.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) {
-            readPermissionLauncher.launch(missing.toTypedArray())
-        } else {
-            continueEnablingAutoMove()
-        }
-    }
-
-    private fun continueEnablingAutoMove() {
-        if (AutoMove.hasAllFilesAccess()) {
-            finishEnablingAutoMove()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.auto_move_dialog_title)
-            .setMessage(R.string.auto_move_dialog_message)
-            .setPositiveButton(R.string.auto_move_dialog_ok) { _, _ -> openAllFilesAccessSettings() }
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
-                autoMoveFailed(getString(R.string.auto_move_all_files_denied))
-            }
-            .setOnCancelListener { autoMoveFailed(getString(R.string.auto_move_all_files_denied)) }
-            .show()
-    }
-
-    private fun openAllFilesAccessSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        waitingForAllFilesAccess = true
-        try {
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
-            )
-        } catch (_: Exception) {
-            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-        }
-    }
-
-    private fun finishEnablingAutoMove() {
-        AutoMove.enable(this)
-        updateUi()
-        Toast.makeText(this, R.string.auto_move_enabled, Toast.LENGTH_LONG).show()
-        // To show "N photos moved" notifications
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    private fun autoMoveFailed(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-        updateUi()
     }
 
     // --- Camera ---
@@ -585,7 +580,10 @@ class MainActivity : ComponentActivity() {
                 .setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
                 .setAspectRatio(if (aspect == "16:9") AspectRatio.RATIO_16_9 else AspectRatio.RATIO_4_3)
                 .build()
-            VideoCapture.withOutput(recorder).also { videoCapture = it }
+            VideoCapture.Builder(recorder)
+                .setMirrorMode(if (mirrorSelfie) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
+                .build()
+                .also { videoCapture = it }
         } else {
             ImageCapture.Builder().apply {
                 // No flash for the night mode: it merges several quick shots
@@ -621,15 +619,29 @@ class MainActivity : ComponentActivity() {
         val viewPort = ViewPort.Builder(portraitRatio(), binding.previewView.display?.rotation ?: Surface.ROTATION_0)
             .setScaleType(ViewPort.FILL_CENTER)
             .build()
-        val group = UseCaseGroup.Builder()
+        // Normal photo mode: also look for QR codes
+        val analysis = if (scanQr && cameraMode == ExtensionMode.NONE && !qrUnsupported) newQrAnalysis() else null
+        fun group(withAnalysis: Boolean) = UseCaseGroup.Builder()
             .setViewPort(viewPort)
             .addUseCase(preview)
             .addUseCase(mainUseCase)
+            .apply { if (withAnalysis && analysis != null) addUseCase(analysis) }
             .build()
 
+        camera?.cameraInfo?.zoomState?.removeObservers(this)
+        hideQr()
         try {
             provider.unbindAll()
-            camera = provider.bindToLifecycle(this, selector, group)
+            camera = try {
+                provider.bindToLifecycle(this, selector, group(true))
+            } catch (e: Exception) {
+                if (analysis == null) throw e
+                // Too many things at once for this phone: no QR codes
+                Log.w(TAG, "No QR scanning on this camera", e)
+                qrUnsupported = true
+                provider.unbindAll()
+                provider.bindToLifecycle(this, selector, group(false))
+            }
             zoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
         } catch (e: Exception) {
             Log.e(TAG, "Cannot start the camera", e)
@@ -645,6 +657,8 @@ class MainActivity : ComponentActivity() {
         }
         updateFlashButton()
         updateShutterLook()
+        setUpZoomBar()
+        binding.exposureBar.visibility = View.GONE
         binding.blurBar.visibility = if (cameraMode == MODE_PORTRAIT_ML) View.VISIBLE else View.GONE
         showModes(available)
     }
@@ -694,6 +708,7 @@ class MainActivity : ComponentActivity() {
             .setAutoCancelDuration(4, java.util.concurrent.TimeUnit.SECONDS)
             .build()
         runCatching { cam.cameraControl.startFocusAndMetering(action) }
+        showExposure()
 
         val ring = binding.focusRing
         ring.animate().cancel()
@@ -865,7 +880,9 @@ class MainActivity : ComponentActivity() {
 
         binding.captureButton.isEnabled = false
         imageCapture.takePicture(
-            ImageCapture.OutputFileOptions.Builder(target.stream).build(),
+            ImageCapture.OutputFileOptions.Builder(target.stream)
+                .setMetadata(ImageCapture.Metadata().apply { isReversedHorizontal = mirrorNow })
+                .build(),
             ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
@@ -1060,6 +1077,14 @@ class MainActivity : ComponentActivity() {
         return out
     }
 
+    /** Selfie in mirror mode: flip left / right, like the preview. */
+    private fun mirrored(bitmap: Bitmap): Bitmap {
+        if (!mirrorNow) return bitmap
+        val out = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postScale(-1f, 1f) }, true)
+        if (out !== bitmap) bitmap.recycle()
+        return out
+    }
+
     /** Saves a processed photo, with the information (EXIF) of the original shot. */
     private suspend fun saveBitmap(bitmap: Bitmap, exif: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -1118,7 +1143,7 @@ class MainActivity : ComponentActivity() {
             }
             if (cam != null && exposure?.isExposureCompensationSupported == true) cam.cameraControl.setExposureCompensationIndex(0)
             setBusy(getString(R.string.processing))
-            val result = withContext(Dispatchers.Default) { rotated(fusion.result(), first.rotation) }
+            val result = withContext(Dispatchers.Default) { mirrored(rotated(fusion.result(), first.rotation)) }
             val ok = saveBitmap(result, first.exif)
             result.recycle()
             toastSaved(ok, if (ok) getString(R.string.night_done, fusion.framesMerged) else null)
@@ -1136,7 +1161,7 @@ class MainActivity : ComponentActivity() {
             setBusy(getString(R.string.processing))
             val frame = captureFrame(capture, readExif = true)
             val photo = withContext(Dispatchers.Default) {
-                val r = rotated(frame.bitmap, frame.rotation)
+                val r = mirrored(rotated(frame.bitmap, frame.rotation))
                 if (r.isMutable) r else r.copy(Bitmap.Config.ARGB_8888, true).also { r.recycle() }
             }
             val strength = blurStrength
@@ -1157,8 +1182,247 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // --- Zoom shortcuts: 0.5× / 1× / 2× ---
+
+    private fun setUpZoomBar() {
+        val bar = binding.zoomBar
+        bar.removeAllViews()
+        val info = camera?.cameraInfo ?: return
+        val state = info.zoomState.value
+        val min = state?.minZoomRatio ?: 1f
+        val max = state?.maxZoomRatio ?: 1f
+        val stops = buildList {
+            if (min < 0.95f) add(min)
+            add(1f)
+            if (max >= 2f) add(2f)
+            if (max >= 5f) add(5f)
+        }
+        if (stops.size < 2 || cameraMode == MODE_NIGHT_FUSION) {
+            bar.visibility = View.GONE
+            return
+        }
+        bar.visibility = View.VISIBLE
+        val size = (38 * resources.displayMetrics.density).toInt()
+        val chips = stops.map { ratio ->
+            TextView(this).apply {
+                text = formatZoom(ratio)
+                gravity = Gravity.CENTER
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener {
+                    zoomRatio = ratio
+                    camera?.cameraControl?.setZoomRatio(ratio)
+                }
+            }.also { bar.addView(it, android.widget.LinearLayout.LayoutParams(size, size)) }
+        }
+        // Highlights the shortcut closest to the current zoom
+        info.zoomState.observe(this) { z ->
+            val nearest = stops.indices.minByOrNull { kotlin.math.abs(stops[it] - z.zoomRatio) } ?: 0
+            chips.forEachIndexed { i, chip ->
+                val on = i == nearest
+                chip.setTextColor(if (on) 0xFFFFC107.toInt() else 0xFFFFFFFF.toInt())
+                chip.setBackgroundResource(if (on) R.drawable.zoom_chip_selected else 0)
+                if (on) chip.text = if (kotlin.math.abs(z.zoomRatio - stops[i]) < 0.05f) formatZoom(stops[i]) else formatZoom(z.zoomRatio)
+                else chip.text = formatZoom(stops[i])
+            }
+        }
+    }
+
+    private fun formatZoom(ratio: Float): String {
+        val rounded = (ratio * 10).roundToInt() / 10f
+        return if (rounded == rounded.toInt().toFloat()) "${rounded.toInt()}×" else String.format(Locale.FRANCE, "%.1f×", rounded)
+    }
+
+    // --- Brightness after a tap to focus ---
+
+    private val hideExposure = Runnable { binding.exposureBar.visibility = View.GONE }
+
+    private fun setUpExposure() {
+        binding.exposureSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                val state = camera?.cameraInfo?.exposureState ?: return
+                val index = state.exposureCompensationRange.lower + progress
+                if (fromUser) camera?.cameraControl?.setExposureCompensationIndex(index)
+                showExposureValue(index * state.exposureCompensationStep.toFloat())
+                keepExposureVisible()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar) = keepExposureVisible()
+            override fun onStopTrackingTouch(seekBar: SeekBar) = keepExposureVisible()
+        })
+    }
+
+    private fun showExposure() {
+        val state = camera?.cameraInfo?.exposureState ?: return
+        if (!state.isExposureCompensationSupported || busy || cameraMode == MODE_NIGHT_FUSION) return
+        val range = state.exposureCompensationRange
+        binding.exposureSeek.max = range.upper - range.lower
+        binding.exposureSeek.progress = state.exposureCompensationIndex - range.lower
+        showExposureValue(state.exposureCompensationIndex * state.exposureCompensationStep.toFloat())
+        binding.exposureBar.visibility = View.VISIBLE
+        keepExposureVisible()
+    }
+
+    private fun showExposureValue(ev: Float) {
+        binding.exposureValue.text = String.format(Locale.FRANCE, "%+.1f", ev)
+    }
+
+    private fun keepExposureVisible() {
+        binding.exposureBar.removeCallbacks(hideExposure)
+        binding.exposureBar.postDelayed(hideExposure, 5000)
+    }
+
+    // --- Burst: hold the shutter button ---
+
+    private var burstActive = false
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setUpBurst() {
+        binding.captureButton.setOnLongClickListener {
+            if (cameraMode == ExtensionMode.NONE && !locked && timerSeconds == 0 && imageCapture != null) {
+                startBurst()
+                true
+            } else {
+                false
+            }
+        }
+        binding.captureButton.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                burstActive = false
+            }
+            false // the button still handles clicks and long clicks
+        }
+    }
+
+    private fun startBurst() {
+        val capture = imageCapture ?: return
+        burstActive = true
+        busy = true
+        lifecycleScope.launch {
+            var count = 0
+            binding.burstLabel.visibility = View.VISIBLE
+            try {
+                while (burstActive && count < MAX_BURST) {
+                    val target = PhotoStorage.newImage(
+                        this@MainActivity, newFileName("IMG_", "_RAFALE_${count + 1}.jpg"), "image/jpeg", System.currentTimeMillis(),
+                    ) ?: break
+                    sounds.play(MediaActionSound.SHUTTER_CLICK)
+                    val ok = suspendCancellableCoroutine { cont ->
+                        capture.takePicture(
+                            ImageCapture.OutputFileOptions.Builder(target.stream)
+                                .setMetadata(ImageCapture.Metadata().apply { isReversedHorizontal = mirrorNow })
+                                .build(),
+                            ContextCompat.getMainExecutor(this@MainActivity),
+                            object : ImageCapture.OnImageSavedCallback {
+                                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                    val saved = runCatching { target.commit() }.isSuccess
+                                    if (!saved) target.abort()
+                                    cont.resume(saved)
+                                }
+
+                                override fun onError(exception: ImageCaptureException) {
+                                    target.abort()
+                                    cont.resume(false)
+                                }
+                            },
+                        )
+                    }
+                    if (!ok) break
+                    count++
+                    binding.burstLabel.text = getString(R.string.burst_count, count)
+                    onCaptured(target.uri, "image/jpeg")
+                }
+            } finally {
+                burstActive = false
+                busy = false
+                binding.burstLabel.visibility = View.GONE
+            }
+            if (count > 0) {
+                Toast.makeText(
+                    this@MainActivity,
+                    resources.getQuantityString(R.plurals.burst_done, count, count, PhotoStorage.displayName(this@MainActivity)),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    // --- QR codes ---
+
+    private var qrUnsupported = false
+    private var lastQr: Barcode? = null
+    private val hideQrRunnable = Runnable { hideQr() }
+    private val barcodeScanner by lazy { BarcodeScanning.getClient() }
+
+    @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
+    private fun newQrAnalysis(): ImageAnalysis {
+        val analysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        var lastRun = 0L
+        analysis.setAnalyzer(cameraExecutor) { proxy ->
+            val media = proxy.image
+            val now = System.currentTimeMillis()
+            if (media == null || now - lastRun < 400) {
+                proxy.close()
+                return@setAnalyzer
+            }
+            lastRun = now
+            barcodeScanner.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
+                .addOnSuccessListener(ContextCompat.getMainExecutor(this)) { codes ->
+                    codes.firstOrNull { !it.rawValue.isNullOrBlank() }?.let { showQr(it) }
+                }
+                .addOnCompleteListener { proxy.close() }
+        }
+        return analysis
+    }
+
+    private fun showQr(code: Barcode) {
+        if (locked) return
+        val chip = binding.qrChip
+        chip.removeCallbacks(hideQrRunnable)
+        chip.postDelayed(hideQrRunnable, 4000)
+        if (lastQr?.rawValue == code.rawValue && chip.visibility == View.VISIBLE) return
+        lastQr = code
+        val value = code.rawValue ?: return
+        chip.text = when (code.valueType) {
+            Barcode.TYPE_URL -> getString(R.string.qr_open, code.url?.url ?: value)
+            Barcode.TYPE_WIFI -> getString(R.string.qr_wifi, code.wifi?.ssid ?: "", code.wifi?.password ?: "")
+            Barcode.TYPE_PHONE -> getString(R.string.qr_call, code.phone?.number ?: value)
+            Barcode.TYPE_EMAIL -> getString(R.string.qr_email, code.email?.address ?: value)
+            else -> getString(R.string.qr_copy, value)
+        }
+        chip.visibility = View.VISIBLE
+        chip.setOnClickListener { useQr(code) }
+    }
+
+    private fun hideQr() {
+        binding.qrChip.visibility = View.GONE
+        lastQr = null
+    }
+
+    private fun useQr(code: Barcode) {
+        val value = code.rawValue ?: return
+        val intent = when (code.valueType) {
+            Barcode.TYPE_URL -> Intent(Intent.ACTION_VIEW, Uri.parse(code.url?.url ?: value))
+            Barcode.TYPE_PHONE -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + (code.phone?.number ?: "")))
+            Barcode.TYPE_EMAIL -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + (code.email?.address ?: "")))
+            else -> null
+        }
+        val opened = intent != null && runCatching { startActivity(intent) }.isSuccess
+        if (!opened) {
+            // Text, Wi-Fi password…: copy it
+            val copy = if (code.valueType == Barcode.TYPE_WIFI) code.wifi?.password ?: value else value
+            val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("QR", copy))
+            Toast.makeText(this, R.string.qr_copied, Toast.LENGTH_SHORT).show()
+        }
+        hideQr()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        runCatching { barcodeScanner.close() }
         cameraExecutor.shutdown()
         sounds.release()
         beeper?.release()

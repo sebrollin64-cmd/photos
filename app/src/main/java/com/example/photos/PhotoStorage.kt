@@ -123,6 +123,49 @@ object PhotoStorage {
         if (wasCurrent) folders(context).firstOrNull()?.let { select(context, it) }
     }
 
+    /** Checks a folder name typed by the user. Returns an error message, or null if it is fine. */
+    fun checkName(name: String): String? {
+        val clean = name.trim()
+        return when {
+            clean.isEmpty() -> "Tape un nom de dossier."
+            clean.startsWith(".") -> "Le nom ne peut pas commencer par un point."
+            INVALID_NAME_CHARS.containsMatchIn(clean) -> "Caractères interdits : \\ / : * ? \" < > |"
+            else -> null
+        }
+    }
+
+    /**
+     * Renames a folder of the phone (not one picked with the Android folder picker) and its
+     * entry in the list. Returns the renamed folder, or null with the reason.
+     */
+    fun rename(context: Context, folder: SavedFolder, newName: String): Pair<SavedFolder?, String?> {
+        val old = folder.relativePath?.trim('/') ?: return null to "Ce dossier a été choisi avec le sélecteur d'Android : renomme-le avec l'appli Fichiers."
+        checkName(newName)?.let { return null to it }
+        val parent = old.substringBeforeLast('/', "")
+        if (parent.isEmpty()) return null to "Les dossiers principaux (DCIM, Pictures…) ne peuvent pas être renommés."
+        val newPath = "$parent/${newName.trim()}"
+        if (newPath.equals(old, ignoreCase = false)) return folder to null
+        @Suppress("DEPRECATION")
+        val root = Environment.getExternalStorageDirectory()
+        val oldDir = File(root, old)
+        val newDir = File(root, newPath)
+        if (newDir.exists() && !newPath.equals(old, ignoreCase = true)) return null to "Un dossier « ${newName.trim()} » existe déjà."
+        if (oldDir.exists()) {
+            val oldFiles = oldDir.listFiles().orEmpty().filter { it.isFile }.map { it.absolutePath }
+            if (!oldDir.renameTo(newDir)) return null to "Android n'a pas laissé renommer le dossier."
+            // The phone library forgets the old paths and finds the files at their new place
+            val newFiles = newDir.listFiles().orEmpty().filter { it.isFile }.map { it.absolutePath }
+            if (oldFiles.isNotEmpty() || newFiles.isNotEmpty()) {
+                MediaScannerConnection.scanFile(context, (oldFiles + newFiles).toTypedArray(), null, null)
+            }
+        }
+        val renamed = SavedFolder(relativePath = newPath)
+        val wasCurrent = current(context).id == folder.id
+        save(context, folders(context).map { if (it.id == folder.id) renamed else it })
+        if (wasCurrent) prefs(context).edit { putString(KEY_SELECTED, renamed.id) }
+        return renamed to null
+    }
+
     /** Checks a new folder name. Returns an error message, or null if the name is fine. */
     fun checkNewName(context: Context, name: String): String? {
         val clean = name.trim()

@@ -4,12 +4,27 @@
         android:id="@+id/action_choose_folder"
         android:title="@string/choose_folder" />
     <item
+        android:id="@+id/action_auto_move"
+        android:title="@string/auto_move_title" />
+    <item
         android:id="@+id/action_gallery"
         android:title="@string/open_gallery" />
     <item
         android:id="@+id/action_grid"
         android:checkable="true"
         android:title="@string/grid" />
+    <item
+        android:id="@+id/action_level"
+        android:checkable="true"
+        android:title="@string/level" />
+    <item
+        android:id="@+id/action_qr"
+        android:checkable="true"
+        android:title="@string/qr_scan" />
+    <item
+        android:id="@+id/action_mirror"
+        android:checkable="true"
+        android:title="@string/mirror_selfie" />
     <item
         android:id="@+id/action_ratio"
         android:title="@string/ratio">

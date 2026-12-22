@@ -83,6 +83,26 @@ object AutoMove {
 
     fun movedCount(context: Context) = PhotoStorage.prefs(context).getInt(KEY_MOVED_COUNT, 0)
 
+    // --- Last files moved (shown on the auto-move screen) ---
+
+    private const val KEY_RECENT = "auto_move_recent"
+    private const val KEY_LAST_TIME = "auto_move_last_time"
+
+    /** Copies made by the last moves, newest first. */
+    fun recent(context: Context): List<Uri> =
+        PhotoStorage.prefs(context).getString(KEY_RECENT, "")!!.split('\n').filter { it.isNotBlank() }.map { Uri.parse(it) }
+
+    /** When the last file was moved (milliseconds), or 0. */
+    fun lastMoveTime(context: Context) = PhotoStorage.prefs(context).getLong(KEY_LAST_TIME, 0)
+
+    private fun addRecent(context: Context, uri: Uri) {
+        val list = (listOf(uri) + recent(context)).distinct().take(20)
+        PhotoStorage.prefs(context).edit {
+            putString(KEY_RECENT, list.joinToString("\n"))
+            putLong(KEY_LAST_TIME, System.currentTimeMillis())
+        }
+    }
+
     fun enable(context: Context) {
         PhotoStorage.prefs(context).edit {
             putBoolean(KEY_ENABLED, true)
@@ -207,7 +227,8 @@ object AutoMove {
                 val path = c.getString(6)
                 val uri = ContentUris.withAppendedId(collection, id)
 
-                if (!copy(context, uri, name, mime, size, dateTaken)) continue
+                val copyUri = copy(context, uri, name, mime, size, dateTaken) ?: continue
+                addRecent(context, copyUri)
                 // Copy succeeded: never copy this file again, even if deleting fails
                 done += id
                 if (deleteOriginal(context, uri, path)) {
@@ -237,7 +258,7 @@ object AutoMove {
             )
         }
         val open = PendingIntent.getActivity(
-            context, 0, Intent(context, GalleryActivity::class.java),
+            context, 0, Intent(context, AutoMoveActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // Total since the option was turned on, so one notification is updated instead of piling up
@@ -253,33 +274,34 @@ object AutoMove {
         runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }
     }
 
-    private fun copy(context: Context, source: Uri, name: String, mime: String, size: Long, dateTaken: Long): Boolean {
+    /** Copies the file into the destination folder. Returns the copy, or null. */
+    private fun copy(context: Context, source: Uri, name: String, mime: String, size: Long, dateTaken: Long): Uri? {
         val input = try {
             context.contentResolver.openInputStream(source)
         } catch (e: Exception) {
             Log.e(TAG, "Cannot read $name", e)
             null
-        } ?: return false
+        } ?: return null
 
         val target = PhotoStorage.newImage(context, name, mime, dateTaken)
         if (target == null) {
             input.close()
-            return false
+            return null
         }
         return try {
             val copied = input.use { it.copyTo(target.stream) }
             if (size > 0 && copied != size) {
                 Log.e(TAG, "Incomplete copy of $name ($copied / $size bytes)")
                 target.abort()
-                false
+                null
             } else {
                 target.commit()
-                true
+                target.uri
             }
         } catch (e: Exception) {
             Log.e(TAG, "Copy of $name failed", e)
             target.abort()
-            false
+            null
         }
     }
 

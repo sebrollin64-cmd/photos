@@ -19,6 +19,13 @@
         android:layout_gravity="center"
         android:visibility="gone" />
 
+    <!-- Level: the line turns green when the phone is straight -->
+    <com.example.photos.LevelView
+        android:id="@+id/levelView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <!-- Ring shown where the user taps to focus -->
     <View
         android:id="@+id/focusRing"
@@ -89,22 +96,46 @@
                 android:src="@drawable/ic_more_vert" />
         </LinearLayout>
 
-        <!-- Current folder, under the top bar -->
+        <!-- Current folder, under the top bar: touch it to switch folder -->
         <TextView
             android:id="@+id/folderLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="54dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="56dp"
             android:layout_marginEnd="16dp"
+            android:background="@drawable/chip_background"
+            android:drawableStart="@drawable/ic_folder_small"
+            android:drawableEnd="@drawable/ic_dropdown"
+            android:drawablePadding="6dp"
             android:ellipsize="middle"
+            android:gravity="center_vertical"
             android:maxLines="1"
-            android:shadowColor="#CC000000"
-            android:shadowDy="1"
-            android:shadowRadius="4"
+            android:paddingStart="12dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="7dp"
             android:textColor="#FFFFFF"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <!-- Burst: number of photos taken -->
+        <TextView
+            android:id="@+id/burstLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="104dp"
+            android:background="@drawable/chip_background"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:textColor="#FFC107"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <!-- Video recording time -->
         <TextView
@@ -157,8 +188,8 @@
             android:id="@+id/zoomLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="210dp"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="150dp"
             android:shadowColor="#CC000000"
             android:shadowDy="1"
             android:shadowRadius="4"
@@ -173,7 +204,7 @@
             android:layout_width="260dp"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="164dp"
+            android:layout_marginBottom="208dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
@@ -194,6 +225,71 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1" />
         </LinearLayout>
+
+        <!-- After a tap to focus: brightness -->
+        <LinearLayout
+            android:id="@+id/exposureBar"
+            android:layout_width="280dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="250dp"
+            android:background="@drawable/chip_background"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="6dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/exposure"
+                android:src="@drawable/ic_brightness" />
+
+            <SeekBar
+                android:id="@+id/exposureSeek"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/exposureValue"
+                android:layout_width="44dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- QR code found: touch to open the link or copy the text -->
+        <TextView
+            android:id="@+id/qrChip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginStart="24dp"
+            android:layout_marginEnd="24dp"
+            android:background="@drawable/qr_chip"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:paddingStart="16dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="10dp"
+            android:textColor="#000000"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <!-- Zoom shortcuts: 0.5× (wide angle, if the phone has one), 1×, 2× -->
+        <LinearLayout
+            android:id="@+id/zoomBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="164dp"
+            android:background="@drawable/chip_background"
+            android:orientation="horizontal"
+            android:padding="3dp" />
 
         <!-- Above the shutter: camera modes (filled in by the code) -->
         <HorizontalScrollView
@@ -234,8 +330,11 @@
             android:background="@drawable/shutter_button"
             android:contentDescription="@string/take_photo" />
 
-        <!-- Bottom right: auto-move switch -->
+        <!-- Bottom right: auto-move switch; touch the text for the auto-move screen -->
         <LinearLayout
+            android:id="@+id/autoMoveBox"
+            android:background="?android:attr/selectableItemBackground"
+            android:padding="4dp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
@@ -256,7 +355,7 @@
                 android:shadowColor="#CC000000"
                 android:shadowDy="1"
                 android:shadowRadius="4"
-                android:text="@string/auto_move_short"
+                android:text="@string/auto_move_short_link"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
 
