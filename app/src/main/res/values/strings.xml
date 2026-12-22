@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Photos</string>
+    <string name="app_name">Photo Orbit</string>
     <string name="take_photo">Prendre une photo</string>
     <string name="choose_folder">Choisir ou créer un dossier</string>
     <string name="permission_denied">Permission refusée : impossible d\'utiliser l\'appareil photo.</string>
@@ -14,7 +14,7 @@
     <string name="auto_move_permission_lost">Permission retirée : déplacement automatique désactivé.</string>
     <string name="auto_move_camera_folder">Le dossier de destination est DCIM/Camera : choisis un autre dossier pour le déplacement automatique.</string>
     <string name="auto_move_dialog_title">Accès à tous les fichiers</string>
-    <string name="auto_move_dialog_message">Pour déplacer les photos de l\'appareil photo sans te demander confirmation à chaque fois, Android exige l\'autorisation « Accès à tous les fichiers ».\n\nDans l\'écran suivant, active l\'option pour Photos puis reviens dans l\'appli.</string>
+    <string name="auto_move_dialog_message">Pour déplacer les photos de l\'appareil photo sans te demander confirmation à chaque fois, Android exige l\'autorisation « Accès à tous les fichiers ».\n\nDans l\'écran suivant, active l\'option pour Photo Orbit puis reviens dans l\'appli.</string>
     <string name="auto_move_dialog_ok">Ouvrir les réglages</string>
     <string name="open_gallery">Galerie</string>
     <string name="gallery_title">Galerie</string>
@@ -175,7 +175,7 @@
         <item quantity="other">Le dossier « %2$s » et ses %1$d photos seront supprimés du téléphone. C\'est définitif.</item>
     </plurals>
     <string name="open_settings">Ouvrir les réglages</string>
-    <string name="folder_delete_need_access">Pour supprimer le dossier lui-même (et pas seulement ses photos), Android exige l\'autorisation « Accès à tous les fichiers ».\n\nActive l\'option pour Photos, puis reviens : la suppression se fera toute seule.</string>
+    <string name="folder_delete_need_access">Pour supprimer le dossier lui-même (et pas seulement ses photos), Android exige l\'autorisation « Accès à tous les fichiers ».\n\nActive l\'option pour Photo Orbit, puis reviens : la suppression se fera toute seule.</string>
     <string name="folder_delete_without_access">Effacer seulement les photos</string>
     <string name="folder_delete_access_denied">Autorisation non accordée : rien n\'a été supprimé.</string>
 </resources>

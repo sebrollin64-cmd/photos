@@ -1,4 +1,4 @@
-# Photos
+# Photo Orbit
 
 Application Android simple qui prend des photos et les enregistre directement dans
 **`Pictures/MesPhotos`** sur le téléphone (`/storage/emulated/0/Pictures/MesPhotos`).
