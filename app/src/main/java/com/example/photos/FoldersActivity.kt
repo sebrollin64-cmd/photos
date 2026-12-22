@@ -52,8 +52,8 @@ class FoldersActivity : ComponentActivity() {
             pendingDelete = null
             if (result.resultCode == RESULT_OK) {
                 lifecycleScope.launch {
-                    withContext(Dispatchers.IO) { PhotoStorage.deleteFolderIfEmpty(this@FoldersActivity, folder) }
-                    removeFromList(folder, getString(R.string.folder_deleted_with_photos, PhotoStorage.name(folder)))
+                    val gone = withContext(Dispatchers.IO) { PhotoStorage.deleteFolderIfEmpty(this@FoldersActivity, folder) }
+                    removeFromList(folder, deletedMessage(folder, gone))
                 }
             } else {
                 toast(getString(R.string.folder_delete_cancelled))
@@ -187,16 +187,21 @@ class FoldersActivity : ComponentActivity() {
             ) { _, _ -> deleteWithPhotos(folder) }
         } else {
             builder.setMessage(getString(R.string.folder_delete_message_empty, PhotoStorage.displayPath(folder)))
+                .setPositiveButton(R.string.folder_delete_empty) { _, _ -> deleteWithPhotos(folder) }
         }
         builder.show()
     }
 
     private fun deleteWithPhotos(folder: SavedFolder) {
         lifecycleScope.launch {
-            val notDeleted = withContext(Dispatchers.IO) { PhotoStorage.deletePhotos(this@FoldersActivity, folder) }
+            var gone = false
+            val notDeleted = withContext(Dispatchers.IO) {
+                PhotoStorage.deletePhotos(this@FoldersActivity, folder).also {
+                    if (it.isEmpty()) gone = PhotoStorage.deleteFolderIfEmpty(this@FoldersActivity, folder)
+                }
+            }
             when {
-                notDeleted.isEmpty() ->
-                    removeFromList(folder, getString(R.string.folder_deleted_with_photos, PhotoStorage.name(folder)))
+                notDeleted.isEmpty() -> removeFromList(folder, deletedMessage(folder, gone))
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && folder.treeUri == null -> {
                     // Photos created by another app: Android asks the user once for all of them
                     pendingDelete = folder
@@ -210,6 +215,11 @@ class FoldersActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun deletedMessage(folder: SavedFolder, gone: Boolean) = getString(
+        if (gone) R.string.folder_deleted_with_photos else R.string.folder_photos_deleted_dir_kept,
+        PhotoStorage.name(folder),
+    )
 
     private fun removeFromList(folder: SavedFolder, message: String) {
         PhotoStorage.remove(this, folder)

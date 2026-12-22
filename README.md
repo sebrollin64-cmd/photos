@@ -36,9 +36,9 @@ Menu **⋮** → **Choisir ou créer un dossier** ouvre la liste **Mes dossiers*
 - touche un dossier pour y enregistrer les photos (il est marqué ★) ;
 - **+ Nouveau dossier** : tape un nom, le dossier est créé dans `Pictures` et devient le dossier en cours ;
 - **Autre dossier…** : choisis n'importe quel dossier du téléphone ou de la carte SD ;
-- la corbeille 🗑 supprime un dossier de la liste. L'appli demande alors si tu veux
-  **aussi effacer les photos** qu'il contient, ou **seulement l'enlever de la liste**
-  (les photos restent alors sur le téléphone). Sur Android 11 et plus, si certaines photos
+- la corbeille 🗑 propose de **supprimer le dossier du téléphone** (avec ses photos et
+  vidéos), ou de **seulement l'enlever de la liste** (tout reste alors sur le téléphone).
+  Les sous-dossiers et les dossiers principaux (DCIM, Pictures…) ne sont jamais supprimés. Sur Android 11 et plus, si certaines photos
   viennent d'une autre appli, Android demande une confirmation de plus.
 
 Il faut garder au moins un dossier dans la liste. Par défaut : `Pictures/MesPhotos`.

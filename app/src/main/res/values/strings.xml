@@ -54,16 +54,18 @@
     <string name="folder_delete_message_empty">Ce dossier ne contient aucune photo.\n%1$s</string>
     <string name="folder_delete_list_only">Seulement l\'enlever de la liste</string>
     <string name="folder_removed">« %1$s » enlevé de la liste. Les photos sont toujours sur le téléphone.</string>
-    <string name="folder_deleted_with_photos">« %1$s » et ses photos ont été effacés.</string>
+    <string name="folder_deleted_with_photos">Le dossier « %1$s » a été supprimé du téléphone.</string>
+    <string name="folder_photos_deleted_dir_kept">Les photos de « %1$s » sont effacées et le dossier est enlevé de la liste, mais Android n\'a pas laissé supprimer le dossier lui-même (active « Accès à tous les fichiers » pour l\'appli).</string>
+    <string name="folder_delete_empty">Supprimer le dossier du téléphone</string>
     <string name="folder_delete_cancelled">Suppression annulée : rien n\'a été effacé.</string>
     <string name="folder_keep_one">Il faut garder au moins un dossier dans la liste.</string>
     <plurals name="folder_delete_message">
-        <item quantity="one">Ce dossier contient %1$d photo.\n%2$s\n\nVeux-tu aussi l\'effacer du téléphone, ou seulement enlever le dossier de la liste ?</item>
-        <item quantity="other">Ce dossier contient %1$d photos.\n%2$s\n\nVeux-tu aussi les effacer du téléphone, ou seulement enlever le dossier de la liste ?</item>
+        <item quantity="one">Ce dossier contient %1$d photo.\n%2$s\n\nSupprimer le dossier du téléphone avec sa photo, ou seulement l\'enlever de la liste ?</item>
+        <item quantity="other">Ce dossier contient %1$d photos.\n%2$s\n\nSupprimer le dossier du téléphone avec ses photos, ou seulement l\'enlever de la liste ?</item>
     </plurals>
     <plurals name="folder_delete_with_photos">
-        <item quantity="one">Effacer aussi la photo</item>
-        <item quantity="other">Effacer aussi les %1$d photos</item>
+        <item quantity="one">Supprimer le dossier et sa photo</item>
+        <item quantity="other">Supprimer le dossier et ses %1$d photos</item>
     </plurals>
     <plurals name="folder_delete_partial">
         <item quantity="one">%1$d photo n\'a pas pu être effacée : le dossier reste dans la liste.</item>

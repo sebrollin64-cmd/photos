@@ -365,7 +365,6 @@ object PhotoStorage {
             }
             if (!ok) notDeleted += uri
         }
-        if (notDeleted.isEmpty()) deleteFolderIfEmpty(context, folder)
         return notDeleted
     }
 
@@ -391,19 +390,41 @@ object PhotoStorage {
         }
     }
 
-    /** Removes the (now empty) folder itself, when Android allows it. */
-    fun deleteFolderIfEmpty(context: Context, folder: SavedFolder) {
-        runCatching {
-            val tree = folder.treeUri
-            if (tree != null) {
-                val doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                val empty = context.contentResolver.query(children, null, null, null, null)?.use { it.count == 0 } ?: false
-                if (empty) DocumentsContract.deleteDocument(context.contentResolver, doc)
-            } else {
-                val dir = folderFile(folder)
-                if (dir != null && dir.list()?.isEmpty() == true) dir.delete()
+    /**
+     * Removes the folder itself once its photos are erased, with the files left directly in it
+     * (videos, hidden files…). Never touches sub-folders, nor a top-level folder such as
+     * DCIM or Pictures. Returns true if the folder no longer exists.
+     */
+    fun deleteFolderIfEmpty(context: Context, folder: SavedFolder): Boolean = runCatching {
+        val path = displayPath(folder).trim('/')
+        if (!path.contains('/')) return@runCatching false // DCIM, Pictures… stay
+        val resolver = context.contentResolver
+        val tree = folder.treeUri
+        if (tree != null) {
+            val treeId = DocumentsContract.getTreeDocumentId(tree)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeId)
+            val hasSubFolder = resolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)
+                ?.use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.any { it == DocumentsContract.Document.MIME_TYPE_DIR } }
+                ?: true
+            if (hasSubFolder) return@runCatching false
+            DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, treeId))
+        } else {
+            val relative = folder.relativePath?.trim('/') ?: return@runCatching false
+            // Videos and other files of the library saved directly in this folder
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                runCatching {
+                    resolver.delete(
+                        MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                        "${MediaStore.MediaColumns.RELATIVE_PATH} = ?", arrayOf("$relative/"),
+                    )
+                }
             }
+            val dir = folderFile(folder) ?: return@runCatching false
+            val deleted = dir.listFiles().orEmpty().filter { it.isFile && it.delete() }.map { it.path }
+            // Let the phone library forget the deleted files
+            if (deleted.isNotEmpty()) MediaScannerConnection.scanFile(context, deleted.toTypedArray(), null, null)
+            dir.delete() // only works if nothing is left (sub-folders stay)
+            !dir.exists()
         }
-    }
+    }.getOrDefault(false)
 }
