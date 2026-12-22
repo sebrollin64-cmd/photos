@@ -66,6 +66,16 @@ class GalleryActivity : ComponentActivity() {
         binding.headerRestoreButton.setOnClickListener { photoDeleter.restore(selected.toList()) }
         binding.headerShareButton.setOnClickListener { PhotoActions.share(this, selected.toList()) }
         binding.headerMoveButton.setOnClickListener { askMoveOrCopy(selected.toList()) }
+        binding.headerFavoriteButton.setOnClickListener {
+            val list = selected.toList()
+            // All favorites already: remove them; otherwise add them all
+            val makeFavorite = !list.all { Gallery.isFavorite(this, it) }
+            Gallery.setFavorite(this, list, makeFavorite)
+            toast(resources.getQuantityString(
+                if (makeFavorite) R.plurals.favorites_added else R.plurals.favorites_removed, list.size, list.size))
+            selected.clear()
+            load()
+        }
         binding.trashButton.setOnClickListener {
             startActivity(
                 Intent(this, GalleryActivity::class.java)
@@ -191,6 +201,7 @@ class GalleryActivity : ComponentActivity() {
         show(binding.headerRestoreButton, n > 0 && trashMode)
         show(binding.headerShareButton, n > 0 && !trashMode)
         show(binding.headerMoveButton, n > 0 && !trashMode)
+        show(binding.headerFavoriteButton, n > 0 && !trashMode)
         if (n > 0) {
             binding.title.text = resources.getQuantityString(R.plurals.photos_selected, n, n)
         } else {
@@ -352,6 +363,9 @@ private class FolderAdapter(
         holder.binding.cover.load(folder.cover) { crossfade(true) }
         holder.binding.root.setOnClickListener { onClick(folder) }
         holder.binding.deleteButton.setOnClickListener { onDelete(folder) }
+        holder.binding.deleteButton.visibility = if (folder.bucketId == Gallery.FAVORITES) View.GONE else View.VISIBLE
+        if (folder.bucketId == Gallery.FAVORITES) holder.binding.details.text =
+            ctx.resources.getQuantityString(R.plurals.photo_count, folder.count, folder.count)
     }
 }
 
@@ -381,6 +395,8 @@ private class PhotoGridAdapter(
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         holder.image.load(photos[position]) { crossfade(true) }
+        holder.image.isVideo = Gallery.isVideo(photos[position])
+        holder.image.isFavorite = Gallery.isFavorite(holder.image.context, photos[position])
         holder.image.foreground = if (photos[position] in selected) {
             holder.image.context.getDrawable(R.drawable.photo_selected)
         } else {
@@ -394,11 +410,27 @@ private class PhotoGridAdapter(
     }
 }
 
-/** Image as tall as it is wide, for the photo grid. */
+/** Image as tall as it is wide, for the photo grid, with a "video" and a "favorite" badge. */
 class SquareImageView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null,
 ) : android.widget.ImageView(context, attrs) {
+    var isVideo = false
+        set(value) { field = value; invalidate() }
+    var isFavorite = false
+        set(value) { field = value; invalidate() }
+
+    private val play = context.getDrawable(R.drawable.ic_play_badge)
+    private val heart = context.getDrawable(R.drawable.ic_favorite_badge)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, widthMeasureSpec)
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val s = (22 * resources.displayMetrics.density).toInt()
+        val m = (6 * resources.displayMetrics.density).toInt()
+        if (isVideo) play?.run { setBounds(m, height - m - s, m + s, height - m); draw(canvas) }
+        if (isFavorite) heart?.run { setBounds(width - m - s, height - m - s, width - m, height - m); draw(canvas) }
     }
 }

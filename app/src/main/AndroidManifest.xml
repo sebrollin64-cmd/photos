@@ -10,6 +10,8 @@
     <!-- Notification "N photos déplacées" -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Lieu où une photo a été prise (écran Infos) -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Écriture dans Pictures (Android 9 et moins) et suppression des originaux (Android 10) -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -27,6 +29,7 @@
         tools:ignore="ScopedStorage" />
 
     <application
+        android:name=".PhotoApp"
         android:allowBackup="true"
         android:requestLegacyExternalStorage="true"
         android:largeHeap="true"
@@ -50,6 +53,9 @@
             android:exported="false" />
         <activity
             android:name=".PhotoActivity"
+            android:exported="false" />
+        <activity
+            android:name=".EditActivity"
             android:exported="false" />
     </application>
 </manifest>

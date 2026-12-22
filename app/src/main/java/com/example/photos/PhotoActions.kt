@@ -19,7 +19,11 @@ object PhotoActions {
         } else {
             Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
         }
-        intent.type = "image/*"
+        intent.type = when {
+            uris.all { Gallery.isVideo(it) } -> "video/*"
+            uris.none { Gallery.isVideo(it) } -> "image/*"
+            else -> "*/*"
+        }
         intent.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         activity.startActivity(Intent.createChooser(intent, activity.getString(R.string.share)))

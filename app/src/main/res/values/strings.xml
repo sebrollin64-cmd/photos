@@ -178,4 +178,50 @@
     <string name="folder_delete_need_access">Pour supprimer le dossier lui-même (et pas seulement ses photos), Android exige l\'autorisation « Accès à tous les fichiers ».\n\nActive l\'option pour Photo Orbit, puis reviens : la suppression se fera toute seule.</string>
     <string name="folder_delete_without_access">Effacer seulement les photos</string>
     <string name="folder_delete_access_denied">Autorisation non accordée : rien n\'a été supprimé.</string>
+    <!-- Galerie : vidéos, favoris, infos, retouche -->
+    <string name="favorites">♥ Favoris</string>
+    <string name="favorite">Favori</string>
+    <string name="favorite_added">Ajoutée aux favoris ♥</string>
+    <string name="favorite_removed">Retirée des favoris</string>
+    <plurals name="favorites_added">
+        <item quantity="one">%d ajoutée aux favoris ♥</item>
+        <item quantity="other">%d ajoutées aux favoris ♥</item>
+    </plurals>
+    <plurals name="favorites_removed">
+        <item quantity="one">%d retirée des favoris</item>
+        <item quantity="other">%d retirées des favoris</item>
+    </plurals>
+    <string name="edit">Retoucher</string>
+    <string name="info">Infos</string>
+    <string name="play_video">Lire la vidéo</string>
+    <string name="no_video_player">Aucune appli pour lire cette vidéo.</string>
+    <string name="info_title">Infos</string>
+    <string name="info_map">Voir sur la carte</string>
+    <string name="info_name">📄 %1$s</string>
+    <string name="info_date">📅 %1$s</string>
+    <string name="info_size">📐 %1$d × %2$d (%3$.1f Mpx)</string>
+    <string name="info_duration">⏱ %1$d min %2$02d s</string>
+    <string name="info_weight">💾 %1$s</string>
+    <string name="info_folder">📁 %1$s</string>
+    <string name="info_camera">📷 %1$s</string>
+    <string name="info_settings">⚙ %1$s</string>
+    <string name="info_place">📍 %1$.5f, %2$.5f</string>
+    <string name="edit_title">Retouche</string>
+    <string name="edit_save">Enregistrer</string>
+    <string name="edit_rotate">Pivoter</string>
+    <string name="edit_crop">Recadrer</string>
+    <string name="edit_filters">Filtres</string>
+    <string name="edit_reset">Annuler tout</string>
+    <string name="crop_free">Libre</string>
+    <string name="filter_none">Aucun</string>
+    <string name="filter_bw">Noir et blanc</string>
+    <string name="filter_sepia">Sépia</string>
+    <string name="filter_vivid">Éclatant</string>
+    <string name="filter_warm">Chaud</string>
+    <string name="filter_cold">Froid</string>
+    <string name="filter_bright">Lumineux</string>
+    <string name="filter_faded">Rétro</string>
+    <string name="edit_cannot_open">Impossible d\'ouvrir cette photo.</string>
+    <string name="edit_saved">Copie retouchée enregistrée (l\'original est gardé).</string>
+    <string name="edit_save_error">Impossible d\'enregistrer la photo retouchée.</string>
 </resources>

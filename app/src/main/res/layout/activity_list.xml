@@ -56,6 +56,15 @@
             android:visibility="gone" />
 
         <ImageButton
+            android:id="@+id/headerFavoriteButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/favorite"
+            android:src="@drawable/ic_favorite_border"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/headerMoveButton"
             android:layout_width="48dp"
             android:layout_height="48dp"
