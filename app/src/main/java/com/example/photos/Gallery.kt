@@ -120,6 +120,29 @@ object Gallery {
         return byBucket.values.sortedByDescending { it.isDestination } // stable: keeps newest-first order
     }
 
+    /** Where a saved photo is: its folder in the library and its position there. */
+    class Place(val bucketId: Long?, val position: Int, val contentUri: Uri?)
+
+    fun locate(context: Context, uri: Uri, mime: String): Place? = runCatching {
+        val video = mime.startsWith("video/")
+        val col = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else collection
+        // Find the library entry (id) of the file
+        val id: Long? = when {
+            uri.scheme == "file" -> context.contentResolver.query(
+                col, arrayOf(MediaStore.MediaColumns._ID), "$dataColumn = ?", arrayOf(uri.path), null,
+            )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+            uri.authority == MediaStore.AUTHORITY -> ContentUris.parseId(uri)
+            else -> null // folder picked with the Android folder picker
+        }
+        id ?: return@runCatching Place(null, 0, null)
+        val contentUri = ContentUris.withAppendedId(col, id)
+        if (video) return@runCatching Place(null, 0, contentUri)
+        val bucket = context.contentResolver.query(
+            contentUri, arrayOf(MediaStore.Images.Media.BUCKET_ID), null, null, null,
+        )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null } ?: return@runCatching Place(null, 0, contentUri)
+        Place(bucket, photos(context, bucket).indexOf(contentUri).coerceAtLeast(0), contentUri)
+    }.getOrNull()
+
     /** Photos of one folder, newest first. */
     fun photos(context: Context, bucketId: Long): List<Uri> {
         val result = ArrayList<Uri>()

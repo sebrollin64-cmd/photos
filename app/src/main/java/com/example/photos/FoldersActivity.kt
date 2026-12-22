@@ -100,7 +100,7 @@ class FoldersActivity : ComponentActivity() {
 
     private fun choose(folder: SavedFolder) {
         PhotoStorage.select(this, folder)
-        if (AutoMove.isEnabled(this) && PhotoStorage.isCameraFolder(folder)) {
+        if (AutoMove.isEnabled(this) && AutoMove.isSourceFolder(this, folder)) {
             AutoMove.disable(this)
             toast(getString(R.string.auto_move_camera_folder))
         } else {
@@ -138,7 +138,7 @@ class FoldersActivity : ComponentActivity() {
                 } else {
                     val folder = PhotoStorage.create(this, name)
                     dialog.dismiss()
-                    if (AutoMove.isEnabled(this) && PhotoStorage.isCameraFolder(folder)) AutoMove.disable(this)
+                    if (AutoMove.isEnabled(this) && AutoMove.isSourceFolder(this, folder)) AutoMove.disable(this)
                     toast(getString(R.string.new_folder_done, PhotoStorage.displayPath(folder)))
                     finish()
                 }

@@ -1,13 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000">
 
+    <!-- Preview: its size follows the chosen format (4:3, 16:9, 1:1), set by the code -->
     <androidx.camera.view.PreviewView
         android:id="@+id/previewView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:layout_gravity="center" />
+
+    <com.example.photos.GridOverlayView
+        android:id="@+id/gridOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:visibility="gone" />
+
+    <!-- Ring shown where the user taps to focus -->
+    <View
+        android:id="@+id/focusRing"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:background="@drawable/focus_ring"
+        android:visibility="gone" />
 
     <!-- Controls drawn over the preview, kept clear of the status and navigation bars -->
     <FrameLayout
@@ -15,25 +33,7 @@
         android:layout_height="match_parent"
         android:fitsSystemWindows="true">
 
-        <!-- Top: current folder + ⋮ menu -->
-        <TextView
-            android:id="@+id/folderLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|start"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="14dp"
-            android:layout_marginEnd="170dp"
-            android:ellipsize="middle"
-            android:maxLines="1"
-            android:shadowColor="#CC000000"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="4"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp" />
-
-        <!-- Top right: timer, flash, ⋮ menu -->
+        <!-- Top right: timer, flash, front/back camera, ⋮ menu -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -72,6 +72,15 @@
                 android:visibility="gone" />
 
             <ImageButton
+                android:id="@+id/switchCameraButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/switch_camera"
+                android:src="@drawable/ic_switch_camera"
+                android:visibility="gone" />
+
+            <ImageButton
                 android:id="@+id/menuButton"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
@@ -79,6 +88,40 @@
                 android:contentDescription="@string/menu"
                 android:src="@drawable/ic_more_vert" />
         </LinearLayout>
+
+        <!-- Current folder, under the top bar -->
+        <TextView
+            android:id="@+id/folderLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="54dp"
+            android:layout_marginEnd="16dp"
+            android:ellipsize="middle"
+            android:maxLines="1"
+            android:shadowColor="#CC000000"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+
+        <!-- Video recording time -->
+        <TextView
+            android:id="@+id/recordingLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="84dp"
+            android:background="#CCD32F2F"
+            android:paddingStart="12dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="4dp"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <!-- Timer countdown -->
         <TextView
@@ -91,36 +134,6 @@
             android:shadowRadius="8"
             android:textColor="#FFFFFF"
             android:textSize="110sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <!-- Above the shutter: camera modes (filled in by the code) -->
-        <HorizontalScrollView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="124dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/modeBar"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-
-        <!-- Zoom level, shown while pinching -->
-        <TextView
-            android:id="@+id/zoomLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="170dp"
-            android:shadowColor="#CC000000"
-            android:shadowDy="1"
-            android:shadowRadius="4"
-            android:textColor="#FFFFFF"
-            android:textSize="18sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -139,18 +152,76 @@
             android:textSize="16sp"
             android:visibility="gone" />
 
-        <!-- Bottom left: front / back camera -->
-        <ImageButton
-            android:id="@+id/switchCameraButton"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+        <!-- Zoom level, shown while pinching -->
+        <TextView
+            android:id="@+id/zoomLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="210dp"
+            android:shadowColor="#CC000000"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- Portrait mode: blur strength -->
+        <LinearLayout
+            android:id="@+id/blurBar"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="164dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:shadowColor="#CC000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
+                android:text="@string/blur_label"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
+
+            <SeekBar
+                android:id="@+id/blurSeek"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <!-- Above the shutter: camera modes (filled in by the code) -->
+        <HorizontalScrollView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="124dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/modeBar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Bottom left: last photo -->
+        <ImageView
+            android:id="@+id/lastPhoto"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
             android:layout_gravity="bottom|start"
             android:layout_marginStart="28dp"
-            android:layout_marginBottom="43dp"
-            android:background="@drawable/round_button"
-            android:contentDescription="@string/switch_camera"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_switch_camera"
+            android:layout_marginBottom="44dp"
+            android:background="@drawable/thumbnail_frame"
+            android:contentDescription="@string/last_photo"
+            android:padding="2dp"
+            android:scaleType="centerCrop"
             android:visibility="invisible" />
 
         <!-- Bottom center: round shutter button, no text -->

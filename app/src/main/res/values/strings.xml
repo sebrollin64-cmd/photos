@@ -12,7 +12,7 @@
     <string name="auto_move_permission_denied">Permission refusée : impossible de lire les photos de l\'appareil photo.</string>
     <string name="auto_move_all_files_denied">Sans « Accès à tous les fichiers », l\'appli ne peut pas déplacer les photos.</string>
     <string name="auto_move_permission_lost">Permission retirée : déplacement automatique désactivé.</string>
-    <string name="auto_move_camera_folder">Le dossier choisi est celui de l\'appareil photo : choisis un autre dossier pour le déplacement automatique.</string>
+    <string name="auto_move_camera_folder">Le dossier de destination est le dossier surveillé : choisis un autre dossier pour le déplacement automatique.</string>
     <string name="auto_move_dialog_title">Accès à tous les fichiers</string>
     <string name="auto_move_dialog_message">Pour déplacer les photos de l\'appareil photo sans te demander confirmation à chaque fois, Android exige l\'autorisation « Accès à tous les fichiers ».\n\nDans l\'écran suivant, active l\'option pour Photos puis reviens dans l\'appli.</string>
     <string name="auto_move_dialog_ok">Ouvrir les réglages</string>
@@ -110,4 +110,27 @@
     </plurals>
     <string name="photos_not_deleted">Suppression annulée : rien n\'a été effacé.</string>
     <string name="gallery_select_hint">Appui long sur une photo pour en sélectionner plusieurs</string>
+    <string name="last_photo">Dernière photo</string>
+    <string name="grid">Grille</string>
+    <string name="ratio">Format</string>
+    <string name="blur_label">Flou  </string>
+    <string name="mode_video">Vidéo</string>
+    <string name="start_video">Démarrer la vidéo</string>
+    <string name="stop_video">Arrêter la vidéo</string>
+    <string name="video_saved">Vidéo enregistrée dans %1$s</string>
+    <string name="video_error">Erreur vidéo : %1$s</string>
+    <string name="video_no_audio">Micro refusé : la vidéo sera enregistrée sans le son.</string>
+    <string name="video_tree_unsupported">Les vidéos ne peuvent pas aller dans ce dossier sur cette version d\'Android : choisis un dossier créé avec « Nouveau dossier ».</string>
+    <string name="watched_folder">Dossier surveillé (déplacement auto)</string>
+    <string name="watched_is_destination">C\'est le dossier de destination : il ne peut pas être aussi le dossier surveillé.</string>
+    <string name="watched_folder_set">Dossier surveillé : %1$s</string>
+    <string name="notif_channel">Déplacement automatique</string>
+    <plurals name="notif_moved">
+        <item quantity="one">%1$d fichier déplacé vers %2$s</item>
+        <item quantity="other">%1$d fichiers déplacés vers %2$s</item>
+    </plurals>
+    <plurals name="notif_total">
+        <item quantity="one">%d au total depuis l\'activation</item>
+        <item quantity="other">%d au total depuis l\'activation</item>
+    </plurals>
 </resources>

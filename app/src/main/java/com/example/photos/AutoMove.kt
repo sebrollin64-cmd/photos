@@ -1,6 +1,12 @@
 package com.example.photos
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -49,7 +55,9 @@ object AutoMove {
     /** Runtime permissions needed to read other apps' photos. */
     val runtimePermissions: Array<String>
         get() = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO,
+            )
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
             else -> arrayOf(
                 Manifest.permission.READ_EXTERNAL_STORAGE,
@@ -112,6 +120,7 @@ object AutoMove {
     fun scheduleTrigger(context: Context, policy: ExistingWorkPolicy) {
         val constraints = Constraints.Builder()
             .addContentUriTrigger(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
+            .addContentUriTrigger(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)
             .setTriggerContentUpdateDelay(3, TimeUnit.SECONDS)
             .setTriggerContentMaxDelay(15, TimeUnit.SECONDS)
             .build()
@@ -122,11 +131,30 @@ object AutoMove {
         WorkManager.getInstance(context).enqueueUniqueWork(WORK_TRIGGER, policy, request)
     }
 
-    /** Moves the new camera photos. Returns how many were moved. */
+    // --- Watched folder (DCIM/Camera by default) ---
+
+    const val DEFAULT_SOURCE = "DCIM/Camera"
+    private const val KEY_SOURCE = "auto_move_source"
+
+    fun sourcePath(context: Context): String =
+        PhotoStorage.prefs(context).getString(KEY_SOURCE, DEFAULT_SOURCE) ?: DEFAULT_SOURCE
+
+    fun setSourcePath(context: Context, path: String) =
+        PhotoStorage.prefs(context).edit { putString(KEY_SOURCE, path.trim('/')) }
+
+    /** True if [folder] is the watched folder (or inside it): it can't also be the destination. */
+    fun isSourceFolder(context: Context, folder: SavedFolder): Boolean {
+        val source = sourcePath(context).trim('/').lowercase()
+        val path = PhotoStorage.displayPath(folder).trim('/').lowercase()
+        return path == source || path.startsWith("$source/")
+    }
+
+    /** Moves the new photos and videos of the watched folder. Returns how many were moved. */
     fun moveNewCameraPhotos(context: Context): Int = synchronized(lock) {
         if (!isEnabled(context) || !hasPermissions(context)) return 0
-        if (PhotoStorage.isCameraFolder(PhotoStorage.current(context))) {
-            Log.w(TAG, "Destination is the camera folder: nothing to do")
+        val destination = PhotoStorage.current(context)
+        if (isSourceFolder(context, destination)) {
+            Log.w(TAG, "Destination is the watched folder: nothing to do")
             return 0
         }
 
@@ -134,43 +162,57 @@ object AutoMove {
         val since = prefs.getLong(KEY_SINCE, Long.MAX_VALUE)
         val done = prefs.getString(KEY_DONE_IDS, "")!!
             .split(',').mapNotNull { it.toLongOrNull() }.toMutableSet()
+        val source = sourcePath(context).trim('/')
 
-        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        var moved = 0
+        for (collection in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)) {
+            moved += moveFrom(context, collection, source, since, done)
+        }
+
+        prefs.edit {
+            putString(KEY_DONE_IDS, done.sortedDescending().take(500).joinToString(","))
+            putInt(KEY_MOVED_COUNT, movedCount(context) + moved)
+        }
+        if (moved > 0) notifyMoved(context, moved, PhotoStorage.name(destination))
+        return moved
+    }
+
+    private fun moveFrom(context: Context, collection: Uri, source: String, since: Long, done: MutableSet<Long>): Int {
         @Suppress("DEPRECATION")
-        val dataColumn = MediaStore.Images.Media.DATA
+        val dataColumn = MediaStore.MediaColumns.DATA
         val projection = arrayOf(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.MIME_TYPE,
-            MediaStore.Images.Media.SIZE,
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.SIZE,
             MediaStore.Images.Media.DATE_TAKEN,
-            MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.MediaColumns.DATE_ADDED,
             dataColumn,
         )
         val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?" to
-                arrayOf("DCIM/Camera/%", since.toString())
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns.DATE_ADDED} >= ?" to
+                arrayOf("$source/%", since.toString())
         } else {
-            "$dataColumn LIKE ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?" to
-                arrayOf("%/DCIM/Camera/%", since.toString())
+            "$dataColumn LIKE ? AND ${MediaStore.MediaColumns.DATE_ADDED} >= ?" to
+                arrayOf("%/$source/%", since.toString())
         }
 
         var moved = 0
         context.contentResolver.query(
-            collection, projection, selection, args, "${MediaStore.Images.Media.DATE_ADDED} ASC"
+            collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_ADDED} ASC"
         )?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 if (id in done) continue
-                val name = c.getString(1) ?: "IMG_$id.jpg"
                 val mime = c.getString(2) ?: "image/jpeg"
+                val name = c.getString(1) ?: (if (mime.startsWith("video/")) "VID_$id.mp4" else "IMG_$id.jpg")
                 val size = c.getLong(3)
                 val dateTaken = c.getLong(4).takeIf { it > 0 } ?: (c.getLong(5) * 1000)
                 val path = c.getString(6)
                 val uri = ContentUris.withAppendedId(collection, id)
 
                 if (!copy(context, uri, name, mime, size, dateTaken)) continue
-                // Copy succeeded: never copy this photo again, even if deleting fails
+                // Copy succeeded: never copy this file again, even if deleting fails
                 done += id
                 if (deleteOriginal(context, uri, path)) {
                     moved++
@@ -180,12 +222,39 @@ object AutoMove {
                 }
             }
         }
-
-        prefs.edit {
-            putString(KEY_DONE_IDS, done.sortedDescending().take(500).joinToString(","))
-            putInt(KEY_MOVED_COUNT, movedCount(context) + moved)
-        }
         return moved
+    }
+
+    // --- Notification "N photos moved" ---
+
+    private const val CHANNEL_ID = "auto_move"
+    private const val NOTIFICATION_ID = 1
+
+    private fun notifyMoved(context: Context, count: Int, folderName: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, context.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, GalleryActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        // Total since the option was turned on, so one notification is updated instead of piling up
+        val total = movedCount(context)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_gallery)
+            .setContentTitle(context.resources.getQuantityString(R.plurals.notif_moved, count, count, folderName))
+            .setContentText(context.resources.getQuantityString(R.plurals.notif_total, total, total))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }
     }
 
     private fun copy(context: Context, source: Uri, name: String, mime: String, size: Long, dateTaken: Long): Boolean {

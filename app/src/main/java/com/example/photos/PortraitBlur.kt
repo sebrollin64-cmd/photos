@@ -25,9 +25,11 @@ object PortraitBlur {
     /** Size of the image given to ML Kit (enough for a good mask, and fast). */
     private const val MASK_SIZE = 768
 
-    /** Size the background is shrunk to before blurring (smaller = stronger blur). */
-    private const val BLUR_SIZE = 360
+    /** Size the background is shrunk to before blurring, per strength 0…4 (smaller = stronger blur). */
+    private val BLUR_SIZES = intArrayOf(720, 480, 360, 260, 170)
     private const val BLUR_RADIUS = 6
+    const val DEFAULT_STRENGTH = 2
+    const val MAX_STRENGTH = 4
 
     private val segmenter by lazy {
         Segmentation.getClient(
@@ -41,7 +43,7 @@ object PortraitBlur {
      * Blurs the background of [photo] (which must be mutable and is changed).
      * Returns the new photo, or null if no person was found.
      */
-    suspend fun apply(photo: Bitmap): Bitmap? {
+    suspend fun apply(photo: Bitmap, strength: Int = DEFAULT_STRENGTH): Bitmap? {
         val w = photo.width
         val h = photo.height
 
@@ -52,7 +54,7 @@ object PortraitBlur {
         val alpha = maskToAlpha(mask) ?: return null
 
         // 2. Blurred background: shrink, blur, then stretch back (smooth result)
-        val tiny = scaled(photo, BLUR_SIZE).copy(Bitmap.Config.ARGB_8888, true)
+        val tiny = scaled(photo, BLUR_SIZES[strength.coerceIn(0, MAX_STRENGTH)]).copy(Bitmap.Config.ARGB_8888, true)
         boxBlur(tiny, BLUR_RADIUS, passes = 3)
         val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)

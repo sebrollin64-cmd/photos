@@ -186,6 +186,8 @@ object PhotoStorage {
     /** A new image being written to the destination folder. */
     class NewImage(
         val stream: OutputStream,
+        /** Where the file is (content:// or, on Android 9 and older, file://). */
+        val uri: Uri,
         private val onCommit: () -> Unit,
         private val onAbort: () -> Unit,
     ) {
@@ -206,9 +208,15 @@ object PhotoStorage {
      * Creates a new image named [fileName] (with extension) in the current folder.
      * Returns null if the folder can't be written to.
      */
-    fun newImage(context: Context, fileName: String, mimeType: String, dateTakenMillis: Long): NewImage? {
+    fun newImage(
+        context: Context,
+        fileName: String,
+        mimeType: String,
+        dateTakenMillis: Long,
+        folder: SavedFolder = current(context),
+    ): NewImage? {
         val resolver = context.contentResolver
-        val folder = current(context)
+        val isVideo = mimeType.startsWith("video/")
         try {
             val tree = folder.treeUri
             if (tree != null) {
@@ -220,7 +228,7 @@ object PhotoStorage {
                     runCatching { DocumentsContract.deleteDocument(resolver, doc) }
                     return null
                 }
-                return NewImage(stream, onCommit = {}, onAbort = { DocumentsContract.deleteDocument(resolver, doc) })
+                return NewImage(stream, doc, onCommit = {}, onAbort = { DocumentsContract.deleteDocument(resolver, doc) })
             }
 
             val relativePath = folder.relativePath!!
@@ -233,13 +241,14 @@ object PhotoStorage {
                     put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
-                val item = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+                val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                val item = resolver.insert(collection, values) ?: return null
                 val stream = resolver.openOutputStream(item)
                 if (stream == null) {
                     resolver.delete(item, null, null)
                     return null
                 }
-                return NewImage(stream, onCommit = {
+                return NewImage(stream, item, onCommit = {
                     resolver.update(item, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
                 }, onAbort = {
                     resolver.delete(item, null, null)
@@ -250,7 +259,7 @@ object PhotoStorage {
             val dir = folderFile(folder)!!
             if (!dir.exists()) dir.mkdirs()
             val file = uniqueFile(dir, fileName)
-            return NewImage(FileOutputStream(file), onCommit = {
+            return NewImage(FileOutputStream(file), Uri.fromFile(file), onCommit = {
                 file.setLastModified(dateTakenMillis)
                 // Makes the photo visible in the gallery
                 MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mimeType), null)
@@ -261,6 +270,25 @@ object PhotoStorage {
             Log.e(TAG, "Cannot create $fileName", e)
             return null
         }
+    }
+
+    /** Android 9 and older: a new file in a path-type folder (for video recording). */
+    fun newLegacyFile(folder: SavedFolder, fileName: String): File? {
+        val dir = folderFile(folder) ?: return null
+        if (!dir.exists()) dir.mkdirs()
+        return uniqueFile(dir, fileName)
+    }
+
+    // --- Last photo / video taken with the app (thumbnail on the camera screen) ---
+
+    fun setLastCaptured(context: Context, uri: Uri, mimeType: String) = prefs(context).edit {
+        putString("last_uri", uri.toString())
+        putString("last_mime", mimeType)
+    }
+
+    fun lastCaptured(context: Context): Pair<Uri, String>? {
+        val uri = prefs(context).getString("last_uri", null) ?: return null
+        return Uri.parse(uri) to (prefs(context).getString("last_mime", null) ?: "image/jpeg")
     }
 
     private fun uniqueFile(dir: File, fileName: String): File {

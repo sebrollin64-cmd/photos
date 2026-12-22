@@ -25,6 +25,7 @@ class NightFusion(reference: Bitmap) {
     private val count = ByteArray(size)
 
     private val pixels = IntArray(size)
+    private val referencePixels: IntArray
     private val referencePyramid: List<Gray>
 
     var framesMerged = 0
@@ -32,6 +33,7 @@ class NightFusion(reference: Bitmap) {
 
     init {
         reference.getPixels(pixels, 0, width, 0, 0, width, height)
+        referencePixels = pixels.copyOf()
         referencePyramid = pyramid(pixels)
         add(0, 0)
     }
@@ -57,8 +59,14 @@ class NightFusion(reference: Bitmap) {
             for (x in 0 until width) {
                 val sx = x + dx
                 if (sx < 0 || sx >= width) continue
-                val p = pixels[srcRow + sx]
                 val i = row + x
+                var p = pixels[srcRow + sx]
+                if (framesMerged > 0) {
+                    // Anti-ghost: where something moved, keep the first photo instead of mixing
+                    val ref = referencePixels[i]
+                    val diff = abs(luma(p) - luma(ref))
+                    if (diff > GHOST_THRESHOLD) p = ref
+                }
                 sumR[i] = (sumR[i] + ((p shr 16) and 0xFF)).toShort()
                 sumG[i] = (sumG[i] + ((p shr 8) and 0xFF)).toShort()
                 sumB[i] = (sumB[i] + (p and 0xFF)).toShort()
@@ -93,6 +101,8 @@ class NightFusion(reference: Bitmap) {
         }
         return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
     }
+
+    private fun luma(p: Int) = (((p shr 16) and 0xFF) * 3 + ((p shr 8) and 0xFF) * 6 + (p and 0xFF)) / 10
 
     // --- Alignment: compare small grey versions, from coarse to fine ---
 
@@ -177,5 +187,7 @@ class NightFusion(reference: Bitmap) {
         const val FRAMES = 6
         private const val TARGET_BRIGHTNESS = 0.42
         private const val MAX_ALIGN_ERROR = 18.0
+        /** Brightness difference above which a pixel is considered "moved" (noise stays below). */
+        private const val GHOST_THRESHOLD = 45
     }
 }
