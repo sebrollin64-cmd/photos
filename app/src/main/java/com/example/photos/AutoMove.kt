@@ -131,16 +131,12 @@ object AutoMove {
         WorkManager.getInstance(context).enqueueUniqueWork(WORK_TRIGGER, policy, request)
     }
 
-    // --- Watched folder (DCIM/Camera by default) ---
+    // --- Watched folder ---
 
-    const val DEFAULT_SOURCE = "DCIM/Camera"
-    private const val KEY_SOURCE = "auto_move_source"
+    /** Folder watched by auto-move: the phone camera's folder. */
+    private const val SOURCE = "DCIM/Camera"
 
-    fun sourcePath(context: Context): String =
-        PhotoStorage.prefs(context).getString(KEY_SOURCE, DEFAULT_SOURCE) ?: DEFAULT_SOURCE
-
-    fun setSourcePath(context: Context, path: String) =
-        PhotoStorage.prefs(context).edit { putString(KEY_SOURCE, path.trim('/')) }
+    private fun sourcePath(@Suppress("UNUSED_PARAMETER") context: Context): String = SOURCE
 
     /** True if [folder] is the watched folder (or inside it): it can't also be the destination. */
     fun isSourceFolder(context: Context, folder: SavedFolder): Boolean {

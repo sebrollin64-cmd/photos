@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
-    /** ⋮ menu: folder, gallery, grid, format, watched folder. */
+    /** ⋮ menu: folder, gallery, grid, format. */
     private fun showMenu() {
         PopupMenu(this, binding.menuButton).apply {
             menuInflater.inflate(R.menu.main_menu, menu)
@@ -347,7 +347,6 @@ class MainActivity : ComponentActivity() {
                 when (item.itemId) {
                     R.id.action_choose_folder -> startActivity(Intent(this@MainActivity, FoldersActivity::class.java))
                     R.id.action_gallery -> startActivity(Intent(this@MainActivity, GalleryActivity::class.java))
-                    R.id.action_watched_folder -> chooseWatchedFolder()
                     R.id.action_grid -> {
                         showGrid = !showGrid
                         binding.gridOverlay.visibility = if (showGrid) View.VISIBLE else View.GONE
@@ -483,32 +482,6 @@ class MainActivity : ComponentActivity() {
     private fun autoMoveFailed(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         updateUi()
-    }
-
-    /** Which folder auto-move watches (DCIM/Camera by default). */
-    private fun chooseWatchedFolder() {
-        lifecycleScope.launch {
-            val folders = withContext(Dispatchers.IO) {
-                if (Gallery.access(this@MainActivity) == Gallery.Access.NONE) emptyList()
-                else Gallery.folders(this@MainActivity).map { it.path }.filter { it.isNotEmpty() }
-            }
-            val current = AutoMove.sourcePath(this@MainActivity)
-            val options = (listOf(AutoMove.DEFAULT_SOURCE, current) + folders).distinctBy { it.lowercase() }
-            AlertDialog.Builder(this@MainActivity)
-                .setTitle(R.string.watched_folder)
-                .setSingleChoiceItems(options.toTypedArray(), options.indexOfFirst { it.equals(current, true) }) { dialog, which ->
-                    val path = options[which]
-                    if (PhotoStorage.displayName(this@MainActivity).trim('/').equals(path, true)) {
-                        Toast.makeText(this@MainActivity, R.string.watched_is_destination, Toast.LENGTH_LONG).show()
-                    } else {
-                        AutoMove.setSourcePath(this@MainActivity, path)
-                        Toast.makeText(this@MainActivity, getString(R.string.watched_folder_set, path), Toast.LENGTH_SHORT).show()
-                    }
-                    dialog.dismiss()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
     }
 
     // --- Camera ---

@@ -21,7 +21,4 @@
             </group>
         </menu>
     </item>
-    <item
-        android:id="@+id/action_watched_folder"
-        android:title="@string/watched_folder" />
 </menu>

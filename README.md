@@ -76,12 +76,10 @@ fait en général quelques secondes après la photo, et au plus tard dans les 15
 - Seules les photos prises **après** l'activation sont déplacées : les anciennes ne bougent pas.
 - L'original n'est supprimé qu'une fois la copie terminée et vérifiée.
 - Les **vidéos** sont déplacées aussi.
-- Menu ⋮ → **Dossier surveillé** : choisis le dossier à surveiller (par défaut `DCIM/Camera`,
-  ou par exemple les captures d'écran).
 - Une **notification** indique combien de fichiers ont été déplacés.
 - Sur Android 11 et plus, l'appli demande l'autorisation **« Accès à tous les fichiers »** :
   sans elle, Android demanderait une confirmation pour chaque photo à supprimer.
-- Le dossier de destination ne peut pas être le dossier surveillé lui-même.
+- Le dossier de destination ne peut pas être `DCIM/Camera` lui-même.
 
 ## Signature de l'APK (mises à jour sans désinstaller)
 
