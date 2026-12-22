@@ -15,11 +15,28 @@ android {
         versionName = "1.0"
     }
 
+    // Fixed key (from the GitHub secrets) so each new APK installs over the previous one.
+    // Without it, the build falls back to a debug key that changes on every build.
+    val keystoreFile = System.getenv("KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("fixed") {
+                storeFile = keystoreFile
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+    val signing = if (keystoreFile != null) signingConfigs.getByName("fixed") else signingConfigs.getByName("debug")
+
     buildTypes {
+        debug {
+            signingConfig = signing
+        }
         release {
             isMinifyEnabled = false
-            // Signé avec la clé de debug pour pouvoir installer l'APK directement.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signing
         }
     }
 
