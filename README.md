@@ -5,22 +5,29 @@ Application Android simple qui prend des photos et les enregistre directement da
 
 ## Appareil photo
 
-- Le bouton rond en bas au centre prend la photo, avec le bruit de déclencheur habituel d'Android.
-- **Flash** (en haut à droite, si la caméra en a un) : automatique → activé → désactivé.
-  Désactivé d'office en mode Nuit.
-- **Retardateur** (icône chrono en haut à droite) : désactivé → 3 s → 10 s. Un compte à
-  rebours s'affiche avec un bip par seconde ; rappuie sur le bouton photo pour l'annuler.
-- Le bouton en bas à gauche passe de la caméra arrière à la caméra avant, et inversement.
-- **Zoom** : pince l'aperçu avec deux doigts ; le niveau (ex. « 2.5× ») s'affiche un instant.
-- Au-dessus du bouton photo, une barre de modes :
-  - **Portrait** (mode de l'appli, tous les téléphones) : ML Kit repère la ou les personnes
-    et floute le fond. S'il n'y a personne, la photo est enregistrée sans flou.
-  - **Nuit** (mode de l'appli, tous les téléphones) : 6 photos prises à la suite, alignées
-    pour compenser le tremblement, puis fusionnées pour réduire le bruit et éclaircies.
-    Tiens le téléphone immobile pendant 2 à 3 secondes.
+- Le bouton rond en bas au centre prend la photo, avec le bruit de déclencheur habituel.
+  Les **boutons de volume** font la même chose.
+- **Toucher l'aperçu** fait la mise au point et règle la lumière à cet endroit (un cercle s'affiche).
+- **Zoom** : pince l'aperçu avec deux doigts.
+- En haut à droite : **retardateur** (désactivé → 3 s → 10 s ; rappuie sur le bouton photo pour
+  annuler), **flash** (auto → activé → désactivé ; pas de flash en mode Nuit), **caméra avant / arrière**
+  et le menu **⋮**.
+- Menu ⋮ : **Grille** (règle des tiers) et **Format** 4:3, 16:9 ou 1:1 (la photo est cadrée
+  exactement comme l'aperçu).
+- En bas à gauche : **miniature de la dernière photo ou vidéo** ; touche-la pour l'ouvrir.
+- Barre de modes au-dessus du bouton photo :
+  - **Portrait** : ML Kit repère la ou les personnes et floute le fond ; un curseur **Flou**
+    règle la force du flou. S'il n'y a personne, la photo est enregistrée sans flou.
+  - **Nuit** : 6 photos fusionnées (alignées, bruit réduit, éclaircies). Les zones qui bougent
+    pendant la prise reprennent la première photo pour éviter les « fantômes ». Tiens le
+    téléphone immobile 2 à 3 secondes.
+  - **Vidéo** : le bouton devient rouge ; appuie pour démarrer, puis pour arrêter. La durée
+    s'affiche en haut. Avec le flash sur « activé », la lampe reste allumée pendant la vidéo.
   - **HDR**, **Portrait tél.**, **Nuit tél.** : modes du téléphone (CameraX Extensions),
-    affichés seulement si le téléphone les accepte pour la caméra en cours.
-- La caméra et le mode choisis sont gardés pour la prochaine fois.
+    affichés seulement si le téléphone les accepte.
+- Les photos Nuit et Portrait gardent les informations de la photo d'origine (modèle du
+  téléphone, date, exposition…).
+- Les réglages (caméra, mode, flash, retardateur, format, grille, flou) sont gardés.
 
 ## Mes dossiers (où sont enregistrées les photos)
 
@@ -44,9 +51,15 @@ de liste (★). Appuie sur un dossier pour voir uniquement ses photos, puis sur 
 pour l'afficher en plein écran : glisse à gauche ou à droite pour passer aux autres photos
 du même dossier.
 
-**Supprimer des photos** : appui long sur une photo de la grille pour la sélectionner, puis
-touche les autres ; la corbeille en haut efface la sélection (après confirmation). En plein
-écran, la corbeille en haut à droite supprime la photo affichée.
+En plein écran : **pince ou touche deux fois** pour zoomer, et les boutons en haut pour
+**partager** ou **supprimer** la photo.
+
+**Sélection** : appui long sur une photo de la grille, puis touche les autres. En haut :
+**partager**, **déplacer ou copier** vers un de tes dossiers, **supprimer**.
+
+**Corbeille** (Android 11 et plus) : les photos supprimées vont dans la corbeille et y restent
+30 jours. Le bouton **Corbeille** en bas de la liste des dossiers permet de les **restaurer**
+ou de les supprimer définitivement. Sur Android 10 et moins, la suppression est définitive.
 
 La corbeille 🗑 à droite d'un dossier propose d'**effacer aussi ses photos**, ou de
 **seulement l'enlever de la galerie** (il est alors masqué ; le bouton « Réafficher » en
@@ -62,10 +75,20 @@ fait en général quelques secondes après la photo, et au plus tard dans les 15
 - Le compteur « N déplacées » repart de zéro chaque fois que tu réactives l'option.
 - Seules les photos prises **après** l'activation sont déplacées : les anciennes ne bougent pas.
 - L'original n'est supprimé qu'une fois la copie terminée et vérifiée.
-- Les vidéos ne sont pas déplacées.
+- Les **vidéos** sont déplacées aussi.
+- Menu ⋮ → **Dossier surveillé** : choisis le dossier à surveiller (par défaut `DCIM/Camera`,
+  ou par exemple les captures d'écran).
+- Une **notification** indique combien de fichiers ont été déplacés.
 - Sur Android 11 et plus, l'appli demande l'autorisation **« Accès à tous les fichiers »** :
   sans elle, Android demanderait une confirmation pour chaque photo à supprimer.
-- Le dossier de destination ne peut pas être `DCIM/Camera` lui-même.
+- Le dossier de destination ne peut pas être le dossier surveillé lui-même.
+
+## Signature de l'APK (mises à jour sans désinstaller)
+
+Le workflow signe l'APK avec une clé fixe si ces 4 secrets existent dans
+Settings → Secrets and variables → Actions : `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`,
+`KEY_ALIAS`, `KEY_PASSWORD`. Sinon il utilise une clé temporaire, différente à chaque build :
+il faut alors désinstaller l'ancienne version avant d'installer la nouvelle.
 
 ## Récupérer l'APK
 
