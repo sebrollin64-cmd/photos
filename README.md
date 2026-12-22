@@ -5,7 +5,7 @@ Application Android simple qui prend des photos et les enregistre directement da
 
 ## Appareil photo
 
-- Le bouton rond en bas au centre prend la photo.
+- Le bouton rond en bas au centre prend la photo, avec le bruit de déclencheur habituel d'Android.
 - Le bouton en bas à gauche passe de la caméra arrière à la caméra avant, et inversement.
 - **Zoom** : pince l'aperçu avec deux doigts ; le niveau (ex. « 2.5× ») s'affiche un instant.
 - Au-dessus du bouton photo, une barre de modes :

@@ -27,6 +27,7 @@ import androidx.core.content.edit
 import androidx.core.content.ContextCompat
 import com.example.photos.databinding.ActivityMainBinding
 import android.graphics.Bitmap
+import android.media.MediaActionSound
 import android.graphics.Matrix
 import android.util.Size
 import android.view.MotionEvent
@@ -255,6 +256,9 @@ class MainActivity : ComponentActivity() {
 
     private var camera: Camera? = null
     private val cameraExecutor = Executors.newSingleThreadExecutor()
+
+    /** Android's standard camera "click" sound. */
+    private val shutterSound = MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
     private var zoomRatio = 1f
     private var busy = false
 
@@ -404,6 +408,7 @@ class MainActivity : ComponentActivity() {
     private fun takePhoto() {
         val imageCapture = imageCapture ?: return
         if (busy) return
+        shutterSound.play(MediaActionSound.SHUTTER_CLICK)
         when (cameraMode) {
             MODE_NIGHT_FUSION -> lifecycleScope.launch { takeNightPhoto(imageCapture) }
             MODE_PORTRAIT_ML -> lifecycleScope.launch { takePortraitPhoto(imageCapture) }
@@ -581,5 +586,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         cameraExecutor.shutdown()
+        shutterSound.release()
     }
 }
