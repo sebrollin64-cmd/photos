@@ -7,9 +7,15 @@ Application Android simple qui prend des photos et les enregistre directement da
 
 - Le bouton rond en bas au centre prend la photo.
 - Le bouton en bas à gauche passe de la caméra arrière à la caméra avant, et inversement.
-- Au-dessus du bouton photo, une barre propose **Normal**, **Portrait**, **Nuit** et **HDR**
-  (CameraX Extensions). Seuls les modes que le téléphone accepte pour la caméra en cours
-  sont affichés ; si le téléphone n'en accepte aucun, la barre n'apparaît pas.
+- **Zoom** : pince l'aperçu avec deux doigts ; le niveau (ex. « 2.5× ») s'affiche un instant.
+- Au-dessus du bouton photo, une barre de modes :
+  - **Portrait** (mode de l'appli, tous les téléphones) : ML Kit repère la ou les personnes
+    et floute le fond. S'il n'y a personne, la photo est enregistrée sans flou.
+  - **Nuit** (mode de l'appli, tous les téléphones) : 6 photos prises à la suite, alignées
+    pour compenser le tremblement, puis fusionnées pour réduire le bruit et éclaircies.
+    Tiens le téléphone immobile pendant 2 à 3 secondes.
+  - **HDR**, **Portrait tél.**, **Nuit tél.** : modes du téléphone (CameraX Extensions),
+    affichés seulement si le téléphone les accepte pour la caméra en cours.
 - La caméra et le mode choisis sont gardés pour la prochaine fois.
 
 ## Mes dossiers (où sont enregistrées les photos)
@@ -33,6 +39,10 @@ photos, avec une miniature et le nombre de photos. Le dossier de destination est
 de liste (★). Appuie sur un dossier pour voir uniquement ses photos, puis sur une photo
 pour l'afficher en plein écran : glisse à gauche ou à droite pour passer aux autres photos
 du même dossier.
+
+La corbeille 🗑 à droite d'un dossier propose d'**effacer aussi ses photos**, ou de
+**seulement l'enlever de la galerie** (il est alors masqué ; le bouton « Réafficher » en
+bas de la liste le fait revenir).
 
 ## Déplacer automatiquement les photos de l'appareil photo
 

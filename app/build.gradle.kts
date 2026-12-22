@@ -49,4 +49,5 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     implementation("io.coil-kt:coil:2.7.0")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 }

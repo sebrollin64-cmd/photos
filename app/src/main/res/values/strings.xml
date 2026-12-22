@@ -69,4 +69,20 @@
         <item quantity="one">%1$d photo n\'a pas pu être effacée : le dossier reste dans la liste.</item>
         <item quantity="other">%1$d photos n\'ont pas pu être effacées : le dossier reste dans la liste.</item>
     </plurals>
+    <string name="mode_portrait_phone">Portrait tél.</string>
+    <string name="mode_night_phone">Nuit tél.</string>
+    <string name="night_hold_still">Nuit : ne bouge pas… %1$d/%2$d</string>
+    <string name="processing">Traitement…</string>
+    <string name="night_done">Photo de nuit : %1$d images fusionnées</string>
+    <string name="portrait_no_person">Aucune personne détectée : photo enregistrée sans flou.</string>
+    <string name="zoom_label">%1$.1f×</string>
+    <string name="gallery_hidden_removed">« %1$s » enlevé de la galerie. Les photos sont toujours sur le téléphone.</string>
+    <plurals name="gallery_show_hidden">
+        <item quantity="one">Réafficher %d dossier masqué</item>
+        <item quantity="other">Réafficher %d dossiers masqués</item>
+    </plurals>
+    <plurals name="folder_delete_partial_gallery">
+        <item quantity="one">%1$d photo n\'a pas pu être effacée.</item>
+        <item quantity="other">%1$d photos n\'ont pas pu être effacées.</item>
+    </plurals>
 </resources>

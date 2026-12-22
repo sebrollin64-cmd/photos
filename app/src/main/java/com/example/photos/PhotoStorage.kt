@@ -341,6 +341,28 @@ object PhotoStorage {
         return notDeleted
     }
 
+    /**
+     * Deletes photos of the phone library. Returns those Android would not let the app
+     * delete directly (Android 11+ can delete them after asking the user).
+     */
+    fun deleteMediaUris(context: Context, uris: List<Uri>): List<Uri> = uris.filter { uri ->
+        val ok = try {
+            context.contentResolver.delete(uri, null, null) > 0
+        } catch (e: Exception) {
+            false
+        }
+        !ok
+    }
+
+    /** Removes an empty folder given by its path in the storage, e.g. "Pictures/Vacances". */
+    fun deleteEmptyDir(relativePath: String) {
+        runCatching {
+            @Suppress("DEPRECATION")
+            val dir = File(Environment.getExternalStorageDirectory(), relativePath)
+            if (dir.list()?.isEmpty() == true) dir.delete()
+        }
+    }
+
     /** Removes the (now empty) folder itself, when Android allows it. */
     fun deleteFolderIfEmpty(context: Context, folder: SavedFolder) {
         runCatching {

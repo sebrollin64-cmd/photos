@@ -26,6 +26,25 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.edit
 import androidx.core.content.ContextCompat
 import com.example.photos.databinding.ActivityMainBinding
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.util.Size
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import androidx.camera.core.Camera
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -33,6 +52,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "Photos"
+        private const val MODE_NIGHT_FUSION = 100
+        private const val MODE_PORTRAIT_ML = 101
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -74,7 +95,12 @@ class MainActivity : ComponentActivity() {
 
         binding.captureButton.setOnClickListener { takePhoto() }
         binding.menuButton.setOnClickListener { showMenu() }
-        binding.switchCameraButton.setOnClickListener { switchCamera() }
+        binding.switchCameraButton.setOnClickListener { if (!busy) switchCamera() }
+        binding.previewView.setOnTouchListener { v, event ->
+            scaleDetector.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+            true
+        }
         // Click (not "checked changed") so updateUi() can set the switch without side effects
         binding.autoMoveSwitch.setOnClickListener {
             if (binding.autoMoveSwitch.isChecked) {
@@ -214,12 +240,42 @@ class MainActivity : ComponentActivity() {
         get() = PhotoStorage.prefs(this).getInt("mode", ExtensionMode.NONE)
         set(value) = PhotoStorage.prefs(this).edit { putInt("mode", value) }
 
-    /** Modes offered, in this order, when the phone supports them. */
+    /** Phone modes (CameraX Extensions), offered only when the phone supports them. */
     private val modeLabels = linkedMapOf(
-        ExtensionMode.BOKEH to R.string.mode_portrait,
-        ExtensionMode.NIGHT to R.string.mode_night,
         ExtensionMode.HDR to R.string.mode_hdr,
+        ExtensionMode.BOKEH to R.string.mode_portrait_phone,
+        ExtensionMode.NIGHT to R.string.mode_night_phone,
     )
+
+    /** The app's own modes, available on every phone. */
+    private val customModes = linkedMapOf(
+        MODE_PORTRAIT_ML to R.string.mode_portrait,
+        MODE_NIGHT_FUSION to R.string.mode_night,
+    )
+
+    private var camera: Camera? = null
+    private val cameraExecutor = Executors.newSingleThreadExecutor()
+    private var zoomRatio = 1f
+    private var busy = false
+
+    private val hideZoomLabel = Runnable { binding.zoomLabel.visibility = View.GONE }
+
+    /** Pinch with two fingers on the preview to zoom. */
+    private val scaleDetector by lazy {
+        ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                val cam = camera ?: return false
+                val state = cam.cameraInfo.zoomState.value ?: return false
+                zoomRatio = (zoomRatio * detector.scaleFactor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+                cam.cameraControl.setZoomRatio(zoomRatio)
+                binding.zoomLabel.text = getString(R.string.zoom_label, zoomRatio)
+                binding.zoomLabel.visibility = View.VISIBLE
+                binding.zoomLabel.removeCallbacks(hideZoomLabel)
+                binding.zoomLabel.postDelayed(hideZoomLabel, 1200)
+                return true
+            }
+        })
+    }
 
     private fun startCamera() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
@@ -259,8 +315,10 @@ class MainActivity : ComponentActivity() {
         val available = modeLabels.keys.filter { mode ->
             manager != null && runCatching { manager.isExtensionAvailable(baseSelector, mode) }.getOrDefault(false)
         }
-        if (cameraMode != ExtensionMode.NONE && cameraMode !in available) cameraMode = ExtensionMode.NONE
-        val selector = if (manager != null && cameraMode != ExtensionMode.NONE) {
+        if (cameraMode != ExtensionMode.NONE && cameraMode !in available && cameraMode !in customModes) {
+            cameraMode = ExtensionMode.NONE
+        }
+        val selector = if (manager != null && cameraMode in available) {
             manager.getExtensionEnabledCameraSelector(baseSelector, cameraMode)
         } else {
             baseSelector
@@ -270,15 +328,31 @@ class MainActivity : ComponentActivity() {
             it.surfaceProvider = binding.previewView.surfaceProvider
         }
         imageCapture = ImageCapture.Builder().apply {
-            // Special modes need their own (slower) processing: only speed up normal mode
-            if (cameraMode == ExtensionMode.NONE) setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            when (cameraMode) {
+                ExtensionMode.NONE -> setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                MODE_NIGHT_FUSION -> {
+                    // Several quick shots, at ~5 megapixels so merging stays fast
+                    setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    setResolutionSelector(
+                        ResolutionSelector.Builder()
+                            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                            .setResolutionStrategy(
+                                ResolutionStrategy(Size(2560, 1920), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
+                            )
+                            .build()
+                    )
+                }
+                MODE_PORTRAIT_ML -> setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            }
         }.build()
 
         try {
             provider.unbindAll()
-            provider.bindToLifecycle(this, selector, preview, imageCapture)
+            camera = provider.bindToLifecycle(this, selector, preview, imageCapture)
+            zoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
         } catch (e: Exception) {
             Log.e(TAG, "Cannot start the camera", e)
+            camera = null
             if (cameraMode != ExtensionMode.NONE) {
                 // The mode failed on this phone: go back to normal
                 cameraMode = ExtensionMode.NONE
@@ -300,17 +374,13 @@ class MainActivity : ComponentActivity() {
         bindCamera()
     }
 
-    /** Mode bar above the shutter; hidden when the phone has no special mode. */
+    /** Mode bar above the shutter: Normal, the app's modes, then the phone's modes it supports. */
     private fun showModes(available: List<Int>) {
         val bar = binding.modeBar
         bar.removeAllViews()
-        if (available.isEmpty()) {
-            bar.visibility = View.GONE
-            return
-        }
-        bar.visibility = View.VISIBLE
         val pad = (10 * resources.displayMetrics.density).toInt()
         val modes = listOf(ExtensionMode.NONE to R.string.mode_normal) +
+            customModes.map { it.key to it.value } +
             available.map { it to modeLabels.getValue(it) }
         for ((mode, label) in modes) {
             val selected = mode == cameraMode
@@ -322,7 +392,7 @@ class MainActivity : ComponentActivity() {
                 setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
                 setShadowLayer(4f, 0f, 1f, 0xCC000000.toInt())
                 setOnClickListener {
-                    if (mode != cameraMode) {
+                    if (mode != cameraMode && !busy) {
                         cameraMode = mode
                         bindCamera()
                     }
@@ -333,6 +403,15 @@ class MainActivity : ComponentActivity() {
 
     private fun takePhoto() {
         val imageCapture = imageCapture ?: return
+        if (busy) return
+        when (cameraMode) {
+            MODE_NIGHT_FUSION -> lifecycleScope.launch { takeNightPhoto(imageCapture) }
+            MODE_PORTRAIT_ML -> lifecycleScope.launch { takePortraitPhoto(imageCapture) }
+            else -> takeNormalPhoto(imageCapture)
+        }
+    }
+
+    private fun takeNormalPhoto(imageCapture: ImageCapture) {
         val now = System.currentTimeMillis()
         val name = "IMG_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now) + ".jpg"
 
@@ -371,5 +450,136 @@ class MainActivity : ComponentActivity() {
                 }
             }
         )
+    }
+
+    // --- App modes: night (several photos merged) and portrait (ML Kit) ---
+
+    private fun setBusy(text: String?) {
+        busy = text != null
+        binding.captureButton.isEnabled = !busy
+        binding.busyLabel.text = text
+        binding.busyLabel.visibility = if (busy) View.VISIBLE else View.GONE
+    }
+
+    /** Takes a photo in memory. Returns the picture and how much it must be turned. */
+    private suspend fun captureFrame(capture: ImageCapture): Pair<Bitmap, Int> =
+        suspendCancellableCoroutine { cont ->
+            capture.takePicture(cameraExecutor, object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    try {
+                        val bitmap = image.toBitmap()
+                        val rotation = image.imageInfo.rotationDegrees
+                        image.close()
+                        cont.resume(bitmap to rotation)
+                    } catch (e: Throwable) {
+                        image.close()
+                        cont.resumeWithException(e)
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    cont.resumeWithException(exception)
+                }
+            })
+        }
+
+    private fun rotated(bitmap: Bitmap, degrees: Int): Bitmap {
+        if (degrees == 0) return bitmap
+        val out = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
+        if (out !== bitmap) bitmap.recycle()
+        return out
+    }
+
+    private suspend fun saveBitmap(bitmap: Bitmap): Boolean = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val name = "IMG_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now) + ".jpg"
+        val target = PhotoStorage.newImage(this@MainActivity, name, "image/jpeg", now) ?: return@withContext false
+        try {
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, target.stream)
+            target.commit()
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Cannot save the photo", e)
+            target.abort()
+            false
+        }
+    }
+
+    private fun toastSaved(ok: Boolean, extra: String? = null) {
+        val text = if (ok) {
+            extra ?: "Photo enregistrée dans ${PhotoStorage.displayName(this)}"
+        } else {
+            "Dossier inaccessible. Choisis un autre dossier."
+        }
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    }
+
+    private suspend fun takeNightPhoto(capture: ImageCapture) {
+        val cam = camera
+        val exposure = cam?.cameraInfo?.exposureState
+        try {
+            // Slightly brighter shots (+ about 1 EV) when the phone allows it
+            if (cam != null && exposure != null && exposure.isExposureCompensationSupported) {
+                val target = exposure.exposureCompensationRange.upper / 2
+                if (target > 0) {
+                    cam.cameraControl.setExposureCompensationIndex(target)
+                    delay(600)
+                }
+            }
+            val frames = NightFusion.FRAMES
+            setBusy(getString(R.string.night_hold_still, 1, frames))
+            val (first, rotation) = captureFrame(capture)
+            val fusion = withContext(Dispatchers.Default) { NightFusion(first).also { first.recycle() } }
+            for (i in 2..frames) {
+                setBusy(getString(R.string.night_hold_still, i, frames))
+                val (frame, _) = captureFrame(capture)
+                withContext(Dispatchers.Default) {
+                    fusion.addFrame(frame)
+                    frame.recycle()
+                }
+            }
+            if (cam != null && exposure?.isExposureCompensationSupported == true) cam.cameraControl.setExposureCompensationIndex(0)
+            setBusy(getString(R.string.processing))
+            val result = withContext(Dispatchers.Default) { rotated(fusion.result(), rotation) }
+            val ok = saveBitmap(result)
+            result.recycle()
+            toastSaved(ok, if (ok) getString(R.string.night_done, fusion.framesMerged) else null)
+        } catch (e: Throwable) {
+            Log.e(TAG, "Night photo failed", e)
+            Toast.makeText(this, "Erreur : ${e.message}", Toast.LENGTH_LONG).show()
+        } finally {
+            if (cam != null && exposure?.isExposureCompensationSupported == true) cam.cameraControl.setExposureCompensationIndex(0)
+            setBusy(null)
+        }
+    }
+
+    private suspend fun takePortraitPhoto(capture: ImageCapture) {
+        try {
+            setBusy(getString(R.string.processing))
+            val (raw, rotation) = captureFrame(capture)
+            val photo = withContext(Dispatchers.Default) {
+                val r = rotated(raw, rotation)
+                if (r.isMutable) r else r.copy(Bitmap.Config.ARGB_8888, true).also { r.recycle() }
+            }
+            val blurred = withContext(Dispatchers.Default) { PortraitBlur.apply(photo) }
+            val ok = saveBitmap(blurred ?: photo)
+            if (blurred != null) blurred.recycle()
+            photo.recycle()
+            if (blurred == null && ok) {
+                Toast.makeText(this, R.string.portrait_no_person, Toast.LENGTH_LONG).show()
+            } else {
+                toastSaved(ok)
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "Portrait photo failed", e)
+            Toast.makeText(this, "Erreur : ${e.message}", Toast.LENGTH_LONG).show()
+        } finally {
+            setBusy(null)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        cameraExecutor.shutdown()
     }
 }

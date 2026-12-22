@@ -59,8 +59,30 @@ object Gallery {
     private const val SORT_NEWEST =
         "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
 
-    /** Every folder with at least one photo; the destination folder first, then newest first. */
+    private const val KEY_HIDDEN = "hidden_buckets"
+
+    /** Folders the user removed from the gallery list (their photos are kept). */
+    fun hiddenIds(context: Context): Set<Long> =
+        PhotoStorage.prefs(context).getStringSet(KEY_HIDDEN, emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+
+    fun hide(context: Context, bucketId: Long) = PhotoStorage.prefs(context).edit()
+        .putStringSet(KEY_HIDDEN, (hiddenIds(context) + bucketId).map { it.toString() }.toSet()).apply()
+
+    fun showAllHidden(context: Context) = PhotoStorage.prefs(context).edit().remove(KEY_HIDDEN).apply()
+
+    /** Every folder with at least one photo, except hidden ones; the destination first, then newest first. */
     fun folders(context: Context): List<PhotoFolder> {
+        val hidden = hiddenIds(context)
+        return allFolders(context).filter { it.bucketId !in hidden }
+    }
+
+    /** Number of hidden folders that still contain photos. */
+    fun hiddenCount(context: Context): Int {
+        val hidden = hiddenIds(context)
+        return allFolders(context).count { it.bucketId in hidden }
+    }
+
+    private fun allFolders(context: Context): List<PhotoFolder> {
         val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Images.Media.RELATIVE_PATH
         } else {

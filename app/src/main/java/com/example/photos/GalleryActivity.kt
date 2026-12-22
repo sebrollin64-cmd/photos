@@ -1,6 +1,11 @@
 package com.example.photos
 
+import android.app.AlertDialog
 import android.content.Context
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import android.content.Intent
 import android.os.Bundle
 import android.util.AttributeSet
@@ -48,6 +53,14 @@ class GalleryActivity : ComponentActivity() {
         binding.backButton.setOnClickListener { finish() }
         binding.permissionButton.setOnClickListener { permissionLauncher.launch(Gallery.permissions) }
 
+        binding.newFolderButton.visibility = View.GONE
+        binding.pickFolderButton.visibility = View.GONE
+        binding.showHiddenButton.visibility = View.VISIBLE
+        binding.showHiddenButton.setOnClickListener {
+            Gallery.showAllHidden(this)
+            load()
+        }
+
         binding.list.layoutManager = if (bucketId == null) {
             LinearLayoutManager(this)
         } else {
@@ -79,9 +92,14 @@ class GalleryActivity : ComponentActivity() {
         val bucket = bucketId
         lifecycleScope.launch {
             if (bucket == null) {
-                val folders = withContext(Dispatchers.IO) { Gallery.folders(this@GalleryActivity) }
+                val (folders, hiddenCount) = withContext(Dispatchers.IO) {
+                    Gallery.folders(this@GalleryActivity) to Gallery.hiddenCount(this@GalleryActivity)
+                }
                 binding.subtitle.text = resources.getQuantityString(R.plurals.folder_count, folders.size, folders.size)
-                binding.list.adapter = FolderAdapter(folders) { openFolder(it) }
+                binding.list.adapter = FolderAdapter(folders, onDelete = { askDelete(it) }) { openFolder(it) }
+                binding.footer.visibility = if (hiddenCount > 0) View.VISIBLE else View.GONE
+                binding.showHiddenButton.text =
+                    resources.getQuantityString(R.plurals.gallery_show_hidden, hiddenCount, hiddenCount)
                 showEmpty(folders.isEmpty(), R.string.gallery_empty)
             } else {
                 val photos = withContext(Dispatchers.IO) { Gallery.photos(this@GalleryActivity, bucket) }
@@ -96,6 +114,71 @@ class GalleryActivity : ComponentActivity() {
         binding.empty.setText(text)
         binding.empty.visibility = if (empty) View.VISIBLE else View.GONE
     }
+
+    // --- Delete a folder ---
+
+    /** Folder waiting for the system "delete these photos?" confirmation (Android 11+). */
+    private var pendingDelete: PhotoFolder? = null
+
+    private val systemDelete =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            val folder = pendingDelete ?: return@registerForActivityResult
+            pendingDelete = null
+            if (result.resultCode == RESULT_OK) {
+                PhotoStorage.deleteEmptyDir(folder.path)
+                toast(getString(R.string.folder_deleted_with_photos, folder.name))
+            } else {
+                toast(getString(R.string.folder_delete_cancelled))
+            }
+            load()
+        }
+
+    private fun askDelete(folder: PhotoFolder) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.folder_delete_title, folder.name))
+            .setMessage(
+                resources.getQuantityString(R.plurals.folder_delete_message, folder.count, folder.count, folder.path)
+            )
+            .setPositiveButton(
+                resources.getQuantityString(R.plurals.folder_delete_with_photos, folder.count, folder.count)
+            ) { _, _ -> deleteWithPhotos(folder) }
+            .setNegativeButton(R.string.folder_delete_list_only) { _, _ ->
+                Gallery.hide(this, folder.bucketId)
+                toast(getString(R.string.gallery_hidden_removed, folder.name))
+                load()
+            }
+            .setNeutralButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun deleteWithPhotos(folder: PhotoFolder) {
+        lifecycleScope.launch {
+            val notDeleted = withContext(Dispatchers.IO) {
+                val photos = Gallery.photos(this@GalleryActivity, folder.bucketId)
+                PhotoStorage.deleteMediaUris(this@GalleryActivity, photos).also {
+                    if (it.isEmpty()) PhotoStorage.deleteEmptyDir(folder.path)
+                }
+            }
+            when {
+                notDeleted.isEmpty() -> {
+                    toast(getString(R.string.folder_deleted_with_photos, folder.name))
+                    load()
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                    // Photos created by another app: Android asks the user once for all of them
+                    pendingDelete = folder
+                    val request = MediaStore.createDeleteRequest(contentResolver, notDeleted)
+                    systemDelete.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                }
+                else -> {
+                    toast(resources.getQuantityString(R.plurals.folder_delete_partial_gallery, notDeleted.size, notDeleted.size))
+                    load()
+                }
+            }
+        }
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun openFolder(folder: PhotoFolder) {
         startActivity(
@@ -116,6 +199,7 @@ class GalleryActivity : ComponentActivity() {
 
 private class FolderAdapter(
     private val folders: List<PhotoFolder>,
+    private val onDelete: (PhotoFolder) -> Unit,
     private val onClick: (PhotoFolder) -> Unit,
 ) : RecyclerView.Adapter<FolderAdapter.Holder>() {
 
@@ -137,6 +221,7 @@ private class FolderAdapter(
         holder.binding.destinationBadge.visibility = if (folder.isDestination) View.VISIBLE else View.GONE
         holder.binding.cover.load(folder.cover) { crossfade(true) }
         holder.binding.root.setOnClickListener { onClick(folder) }
+        holder.binding.deleteButton.setOnClickListener { onDelete(folder) }
     }
 }
 
