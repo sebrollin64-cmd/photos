@@ -133,4 +133,39 @@
         <item quantity="one">%d au total depuis l\'activation</item>
         <item quantity="other">%d au total depuis l\'activation</item>
     </plurals>
+    <string name="share">Partager</string>
+    <string name="move_copy">Déplacer ou copier</string>
+    <string name="restore">Restaurer</string>
+    <string name="trash">Corbeille</string>
+    <string name="trash_subtitle">Les photos sont effacées définitivement après 30 jours</string>
+    <string name="trash_empty">La corbeille est vide.</string>
+    <string name="delete_forever">Supprimer définitivement</string>
+    <string name="move_choose_folder">Vers quel dossier ?</string>
+    <string name="move_same_folder">Les photos sont déjà dans ce dossier.</string>
+    <string name="copy">Copier</string>
+    <string name="move">Déplacer</string>
+    <plurals name="move_or_copy_title">
+        <item quantity="one">%1$d photo vers « %2$s »</item>
+        <item quantity="other">%1$d photos vers « %2$s »</item>
+    </plurals>
+    <plurals name="photos_copied">
+        <item quantity="one">%d photo copiée</item>
+        <item quantity="other">%d photos copiées</item>
+    </plurals>
+    <plurals name="photos_moved">
+        <item quantity="one">%d photo déplacée</item>
+        <item quantity="other">%d photos déplacées</item>
+    </plurals>
+    <plurals name="move_partial">
+        <item quantity="one">Copiée, mais %d original n\'a pas pu être supprimé.</item>
+        <item quantity="other">Copiées, mais %d originaux n\'ont pas pu être supprimés.</item>
+    </plurals>
+    <plurals name="photos_trashed">
+        <item quantity="one">%d photo mise à la corbeille</item>
+        <item quantity="other">%d photos mises à la corbeille</item>
+    </plurals>
+    <plurals name="photos_restored">
+        <item quantity="one">%d photo restaurée</item>
+        <item quantity="other">%d photos restaurées</item>
+    </plurals>
 </resources>

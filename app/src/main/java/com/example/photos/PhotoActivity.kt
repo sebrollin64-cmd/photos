@@ -29,6 +29,9 @@ class PhotoActivity : ComponentActivity() {
         binding = ActivityPhotoBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.backButton.setOnClickListener { finish() }
+        binding.shareButton.setOnClickListener {
+            photos.getOrNull(binding.pager.currentItem)?.let { PhotoActions.share(this, listOf(it)) }
+        }
         binding.deleteButton.setOnClickListener {
             photos.getOrNull(binding.pager.currentItem)?.let { deleter.confirmAndDelete(listOf(it)) }
         }
@@ -67,19 +70,18 @@ class PhotoActivity : ComponentActivity() {
     }
 
     private class PagerAdapter(private val photos: List<Uri>) : RecyclerView.Adapter<PagerAdapter.Holder>() {
-        class Holder(val image: ImageView) : RecyclerView.ViewHolder(image)
+        class Holder(val image: ZoomImageView) : RecyclerView.ViewHolder(image)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
-            ImageView(parent.context).apply {
+            ZoomImageView(parent.context).apply {
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                scaleType = ImageView.ScaleType.FIT_CENTER
             }
         )
 
         override fun getItemCount() = photos.size
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            holder.image.load(photos[position])
+            holder.image.load(photos[position]) { size(2560) } // sharp enough to zoom in
         }
     }
 }

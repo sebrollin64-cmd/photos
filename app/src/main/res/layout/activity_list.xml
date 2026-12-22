@@ -47,6 +47,33 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/headerShareButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/share"
+            android:src="@drawable/ic_share"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/headerMoveButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/move_copy"
+            android:src="@drawable/ic_move"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/headerRestoreButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/restore"
+            android:src="@drawable/ic_restore"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/headerDeleteButton"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -129,6 +156,14 @@
             android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:text="@string/pick_folder_button" />
+
+        <Button
+            android:id="@+id/trashButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/trash"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/showHiddenButton"

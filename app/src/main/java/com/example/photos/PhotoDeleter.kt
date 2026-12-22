@@ -15,57 +15,89 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Deletes photos of the phone library after asking "Supprimer N photos ?".
- * On Android 11+, photos made by another app need one more confirmation from Android.
+ * Deletes, trashes and restores photos of the phone library.
+ *
+ * Android 11+: photos go to the trash (recoverable for 30 days); Android itself asks for
+ * confirmation. Older versions: the app asks, then deletes for good.
  * Must be created while the activity is being built (it registers a result callback).
  */
 class PhotoDeleter(
     private val activity: ComponentActivity,
-    /** Called after the deletion attempt, with true if the photos were deleted. */
-    private val onDone: (deleted: Boolean) -> Unit,
+    /** Called after the action, with true if it was done. */
+    private val onDone: (done: Boolean) -> Unit,
 ) {
-    private var pendingCount = 0
+    private var successMessage = ""
 
     private val systemConfirm =
         activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             val ok = result.resultCode == Activity.RESULT_OK
-            toast(
-                if (ok) activity.resources.getQuantityString(R.plurals.photos_deleted, pendingCount, pendingCount)
-                else activity.getString(R.string.photos_not_deleted)
-            )
+            toast(if (ok) successMessage else activity.getString(R.string.photos_not_deleted))
             onDone(ok)
         }
 
+    private fun quantity(id: Int, n: Int) = activity.resources.getQuantityString(id, n, n)
+
+    private fun askSystem(request: android.app.PendingIntent, message: String) {
+        successMessage = message
+        systemConfirm.launch(IntentSenderRequest.Builder(request.intentSender).build())
+    }
+
+    /** "Delete" button: trash on Android 11+, otherwise ask then delete for good. */
     fun confirmAndDelete(uris: List<Uri>) {
         if (uris.isEmpty()) return
         val n = uris.size
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            askSystem(MediaStore.createTrashRequest(activity.contentResolver, uris, true), quantity(R.plurals.photos_trashed, n))
+            return
+        }
         AlertDialog.Builder(activity)
-            .setTitle(activity.resources.getQuantityString(R.plurals.delete_photos_title, n, n))
+            .setTitle(quantity(R.plurals.delete_photos_title, n))
             .setMessage(R.string.delete_photos_message)
-            .setPositiveButton(R.string.delete) { _, _ -> delete(uris) }
+            .setPositiveButton(R.string.delete) { _, _ -> deleteDirectly(uris) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun delete(uris: List<Uri>) {
+    /** Trash screen: delete for good (Android asks for confirmation). */
+    fun deleteForever(uris: List<Uri>) {
+        if (uris.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        askSystem(MediaStore.createDeleteRequest(activity.contentResolver, uris), quantity(R.plurals.photos_deleted, uris.size))
+    }
+
+    /** Trash screen: put the photos back in their folder. */
+    fun restore(uris: List<Uri>) {
+        if (uris.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        askSystem(MediaStore.createTrashRequest(activity.contentResolver, uris, false), quantity(R.plurals.photos_restored, uris.size))
+    }
+
+    /** After a move: removes the originals (Android may ask once for photos made by another app). */
+    fun deleteAfterMove(uris: List<Uri>) {
         activity.lifecycleScope.launch {
-            val notDeleted = withContext(Dispatchers.IO) { PhotoStorage.deleteMediaUris(activity, uris) }
-            pendingCount = uris.size
+            val left = withContext(Dispatchers.IO) { PhotoStorage.deleteMediaUris(activity, uris) }
             when {
-                notDeleted.isEmpty() -> {
-                    toast(activity.resources.getQuantityString(R.plurals.photos_deleted, uris.size, uris.size))
+                left.isEmpty() -> {
+                    toast(quantity(R.plurals.photos_moved, uris.size))
                     onDone(true)
                 }
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                    val request = MediaStore.createDeleteRequest(activity.contentResolver, notDeleted)
-                    systemConfirm.launch(IntentSenderRequest.Builder(request.intentSender).build())
-                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                    askSystem(MediaStore.createDeleteRequest(activity.contentResolver, left), quantity(R.plurals.photos_moved, uris.size))
                 else -> {
-                    val n = notDeleted.size
-                    toast(activity.resources.getQuantityString(R.plurals.folder_delete_partial_gallery, n, n))
-                    onDone(notDeleted.size < uris.size)
+                    toast(quantity(R.plurals.move_partial, left.size))
+                    onDone(false)
                 }
             }
+        }
+    }
+
+    private fun deleteDirectly(uris: List<Uri>) {
+        activity.lifecycleScope.launch {
+            val left = withContext(Dispatchers.IO) { PhotoStorage.deleteMediaUris(activity, uris) }
+            if (left.isEmpty()) {
+                toast(quantity(R.plurals.photos_deleted, uris.size))
+            } else {
+                toast(quantity(R.plurals.folder_delete_partial_gallery, left.size))
+            }
+            onDone(left.size < uris.size)
         }
     }
 

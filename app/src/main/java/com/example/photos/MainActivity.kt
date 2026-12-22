@@ -352,9 +352,9 @@ class MainActivity : ComponentActivity() {
                         showGrid = !showGrid
                         binding.gridOverlay.visibility = if (showGrid) View.VISIBLE else View.GONE
                     }
-                    R.id.ratio_4_3 -> setAspect("4:3")
-                    R.id.ratio_16_9 -> setAspect("16:9")
-                    R.id.ratio_1_1 -> setAspect("1:1")
+                    R.id.ratio_4_3 -> changeAspect("4:3")
+                    R.id.ratio_16_9 -> changeAspect("16:9")
+                    R.id.ratio_1_1 -> changeAspect("1:1")
                 }
                 true
             }
@@ -362,7 +362,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setAspect(value: String) {
+    private fun changeAspect(value: String) {
         if (value == aspect || locked) return
         aspect = value
         bindCamera()

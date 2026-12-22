@@ -143,6 +143,22 @@ object Gallery {
         Place(bucket, photos(context, bucket).indexOf(contentUri).coerceAtLeast(0), contentUri)
     }.getOrNull()
 
+    /** Photos in the trash (Android 11+), most recently deleted first. */
+    fun trashed(context: Context): List<Uri> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        val args = android.os.Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
+        }
+        val result = ArrayList<Uri>()
+        runCatching {
+            context.contentResolver.query(collection, arrayOf(MediaStore.Images.Media._ID), args, null)?.use { c ->
+                while (c.moveToNext()) result += ContentUris.withAppendedId(collection, c.getLong(0))
+            }
+        }
+        return result
+    }
+
     /** Photos of one folder, newest first. */
     fun photos(context: Context, bucketId: Long): List<Uri> {
         val result = ArrayList<Uri>()

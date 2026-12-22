@@ -35,12 +35,20 @@ class GalleryActivity : ComponentActivity() {
     companion object {
         const val EXTRA_BUCKET_ID = "bucket_id"
         const val EXTRA_TITLE = "title"
+        const val EXTRA_PATH = "path"
+        const val EXTRA_TRASH = "trash"
     }
 
     private lateinit var binding: ActivityListBinding
     private val bucketId: Long? by lazy {
         intent.getLongExtra(EXTRA_BUCKET_ID, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
     }
+
+    /** Trash screen (Android 11+): deleted photos that can be restored. */
+    private val trashMode: Boolean by lazy { intent.getBooleanExtra(EXTRA_TRASH, false) }
+
+    /** Photo grid (a folder or the trash), as opposed to the list of folders. */
+    private val isGrid: Boolean get() = bucketId != null || trashMode
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { load() }
@@ -52,23 +60,30 @@ class GalleryActivity : ComponentActivity() {
 
         binding.title.text = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.gallery_title)
         binding.backButton.setOnClickListener { if (selected.isNotEmpty()) clearSelection() else finish() }
-        binding.headerDeleteButton.setOnClickListener { photoDeleter.confirmAndDelete(selected.toList()) }
+        binding.headerDeleteButton.setOnClickListener {
+            if (trashMode) photoDeleter.deleteForever(selected.toList()) else photoDeleter.confirmAndDelete(selected.toList())
+        }
+        binding.headerRestoreButton.setOnClickListener { photoDeleter.restore(selected.toList()) }
+        binding.headerShareButton.setOnClickListener { PhotoActions.share(this, selected.toList()) }
+        binding.headerMoveButton.setOnClickListener { askMoveOrCopy(selected.toList()) }
+        binding.trashButton.setOnClickListener {
+            startActivity(
+                Intent(this, GalleryActivity::class.java)
+                    .putExtra(EXTRA_TRASH, true)
+                    .putExtra(EXTRA_TITLE, getString(R.string.trash))
+            )
+        }
         onBackPressedDispatcher.addCallback(this, clearSelectionOnBack)
         binding.permissionButton.setOnClickListener { permissionLauncher.launch(Gallery.permissions) }
 
         binding.newFolderButton.visibility = View.GONE
         binding.pickFolderButton.visibility = View.GONE
-        binding.showHiddenButton.visibility = View.VISIBLE
         binding.showHiddenButton.setOnClickListener {
             Gallery.showAllHidden(this)
             load()
         }
 
-        binding.list.layoutManager = if (bucketId == null) {
-            LinearLayoutManager(this)
-        } else {
-            GridLayoutManager(this, 3)
-        }
+        binding.list.layoutManager = if (isGrid) GridLayoutManager(this, 3) else LinearLayoutManager(this)
 
         if (Gallery.access(this) == Gallery.Access.NONE) {
             permissionLauncher.launch(Gallery.permissions)
@@ -94,13 +109,28 @@ class GalleryActivity : ComponentActivity() {
 
         val bucket = bucketId
         lifecycleScope.launch {
-            if (bucket == null) {
+            if (trashMode) {
+                val photos = withContext(Dispatchers.IO) { Gallery.trashed(this@GalleryActivity) }
+                binding.subtitle.setText(R.string.trash_subtitle)
+                selected.retainAll(photos.toSet())
+                // In the trash, a tap selects (photos can't be opened there)
+                binding.list.adapter = PhotoGridAdapter(
+                    photos, selected,
+                    onClick = { position -> toggle(photos[position], position) },
+                    onLongClick = { position -> toggle(photos[position], position) },
+                )
+                updateSelectionHeader()
+                showEmpty(photos.isEmpty(), R.string.trash_empty)
+            } else if (bucket == null) {
                 val (folders, hiddenCount) = withContext(Dispatchers.IO) {
                     Gallery.folders(this@GalleryActivity) to Gallery.hiddenCount(this@GalleryActivity)
                 }
                 binding.subtitle.text = resources.getQuantityString(R.plurals.folder_count, folders.size, folders.size)
                 binding.list.adapter = FolderAdapter(folders, onDelete = { askDelete(it) }) { openFolder(it) }
-                binding.footer.visibility = if (hiddenCount > 0) View.VISIBLE else View.GONE
+                val hasTrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                binding.trashButton.visibility = if (hasTrash) View.VISIBLE else View.GONE
+                binding.showHiddenButton.visibility = if (hiddenCount > 0) View.VISIBLE else View.GONE
+                binding.footer.visibility = if (hiddenCount > 0 || hasTrash) View.VISIBLE else View.GONE
                 binding.showHiddenButton.text =
                     resources.getQuantityString(R.plurals.gallery_show_hidden, hiddenCount, hiddenCount)
                 showEmpty(folders.isEmpty(), R.string.gallery_empty)
@@ -153,14 +183,64 @@ class GalleryActivity : ComponentActivity() {
     }
 
     private fun updateSelectionHeader() {
-        if (bucketId == null) return
+        if (!isGrid) return
         val n = selected.size
         clearSelectionOnBack.isEnabled = n > 0
-        binding.headerDeleteButton.visibility = if (n > 0) View.VISIBLE else View.GONE
+        fun show(v: View, visible: Boolean) { v.visibility = if (visible) View.VISIBLE else View.GONE }
+        show(binding.headerDeleteButton, n > 0)
+        show(binding.headerRestoreButton, n > 0 && trashMode)
+        show(binding.headerShareButton, n > 0 && !trashMode)
+        show(binding.headerMoveButton, n > 0 && !trashMode)
         if (n > 0) {
             binding.title.text = resources.getQuantityString(R.plurals.photos_selected, n, n)
         } else {
             binding.title.text = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.gallery_title)
+        }
+    }
+
+    // --- Move or copy the selection to another folder ---
+
+    private val moveDeleter = PhotoDeleter(this) {
+        selected.clear()
+        load()
+    }
+
+    private fun askMoveOrCopy(uris: List<android.net.Uri>) {
+        val folders = PhotoStorage.folders(this)
+        val names = folders.map { PhotoStorage.displayPath(it) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.move_choose_folder)
+            .setItems(names) { _, which ->
+                val folder = folders[which]
+                if (PhotoStorage.displayPath(folder).trim('/').equals(intent.getStringExtra(EXTRA_PATH)?.trim('/'), true)) {
+                    toast(getString(R.string.move_same_folder))
+                    return@setItems
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(resources.getQuantityString(R.plurals.move_or_copy_title, uris.size, uris.size, PhotoStorage.name(folder)))
+                    .setPositiveButton(R.string.move) { _, _ -> copyTo(uris, folder, move = true) }
+                    .setNegativeButton(R.string.copy) { _, _ -> copyTo(uris, folder, move = false) }
+                    .setNeutralButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun copyTo(uris: List<android.net.Uri>, folder: SavedFolder, move: Boolean) {
+        lifecycleScope.launch {
+            val copied = withContext(Dispatchers.IO) { PhotoActions.copyTo(this@GalleryActivity, uris, folder) }
+            if (copied.size < uris.size) {
+                val failed = uris.size - copied.size
+                toast(resources.getQuantityString(R.plurals.folder_delete_partial_gallery, failed, failed))
+            }
+            if (move && copied.isNotEmpty()) {
+                moveDeleter.deleteAfterMove(copied) // reloads when done
+            } else {
+                if (copied.isNotEmpty()) toast(resources.getQuantityString(R.plurals.photos_copied, copied.size, copied.size))
+                selected.clear()
+                load()
+            }
         }
     }
 
@@ -234,6 +314,7 @@ class GalleryActivity : ComponentActivity() {
             Intent(this, GalleryActivity::class.java)
                 .putExtra(EXTRA_BUCKET_ID, folder.bucketId)
                 .putExtra(EXTRA_TITLE, folder.name)
+                .putExtra(EXTRA_PATH, folder.path)
         )
     }
 

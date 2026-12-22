@@ -4,6 +4,7 @@
     android:layout_height="match_parent"
     android:background="#000000">
 
+    <!-- Each page is a zoomable photo -->
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/pager"
         android:layout_width="match_parent"
@@ -38,6 +39,14 @@
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/shareButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/share"
+            android:src="@drawable/ic_share" />
 
         <ImageButton
             android:id="@+id/deleteButton"
