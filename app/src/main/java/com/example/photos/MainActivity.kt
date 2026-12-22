@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -96,10 +97,7 @@ class MainActivity : ComponentActivity() {
         setContentView(binding.root)
 
         binding.captureButton.setOnClickListener { takePhoto() }
-        binding.galleryButton.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
-        binding.chooseFolderButton.setOnClickListener {
-            folderPicker.launch(PhotoStorage.chosenFolder(this))
-        }
+        binding.menuButton.setOnClickListener { showMenu() }
         // Click (not "checked changed") so updateUi() can set the switch without side effects
         binding.autoMoveSwitch.setOnClickListener {
             if (binding.autoMoveSwitch.isChecked) {
@@ -136,6 +134,21 @@ class MainActivity : ComponentActivity() {
             }
         }
         updateUi()
+    }
+
+    /** ⋮ menu: choose the folder, open the gallery. */
+    private fun showMenu() {
+        PopupMenu(this, binding.menuButton).apply {
+            menuInflater.inflate(R.menu.main_menu, menu)
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    R.id.action_choose_folder -> folderPicker.launch(PhotoStorage.chosenFolder(this@MainActivity))
+                    R.id.action_gallery -> startActivity(Intent(this@MainActivity, GalleryActivity::class.java))
+                }
+                true
+            }
+            show()
+        }
     }
 
     private fun allPermissionsGranted() = requiredPermissions.all {

@@ -9,77 +9,86 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="32dp"
-        android:gravity="center_horizontal"
-        android:orientation="vertical">
+    <!-- Controls drawn over the preview, kept clear of the status and navigation bars -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true">
 
+        <!-- Top: current folder + ⋮ menu -->
         <TextView
             android:id="@+id/folderLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="#88000000"
-            android:padding="8dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginEnd="64dp"
+            android:ellipsize="middle"
+            android:maxLines="1"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="4"
             android:textColor="#FFFFFF"
             android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/chooseFolderButton"
+        <ImageButton
+            android:id="@+id/menuButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="2dp"
+            android:layout_marginEnd="4dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/menu"
+            android:src="@drawable/ic_more_vert" />
+
+        <!-- Bottom center: round shutter button, no text -->
+        <ImageButton
+            android:id="@+id/captureButton"
+            android:layout_width="78dp"
+            android:layout_height="78dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="32dp"
+            android:background="@drawable/shutter_button"
+            android:contentDescription="@string/take_photo" />
+
+        <!-- Bottom right: auto-move switch -->
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/choose_folder" />
-
-        <LinearLayout
-            android:layout_width="300dp"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="#88000000"
-            android:orientation="vertical"
-            android:padding="8dp">
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="36dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
             <Switch
                 android:id="@+id/autoMoveSwitch"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/auto_move_switch"
+                android:contentDescription="@string/auto_move_switch" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:shadowColor="#CC000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
+                android:text="@string/auto_move_short"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/autoMoveStatus"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:shadowColor="#CC000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:textColor="#CCFFFFFF"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
         </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="48dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/galleryButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
-            android:text="@string/open_gallery" />
-
-        <Button
-            android:id="@+id/captureButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingStart="32dp"
-            android:paddingEnd="32dp"
-            android:text="@string/take_photo" />
-    </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

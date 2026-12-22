@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- White outer ring -->
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#33000000" />
+            <stroke android:width="4dp" android:color="#FFFFFFFF" />
+        </shape>
+    </item>
+    <!-- Filled center -->
+    <item android:bottom="12dp" android:left="12dp" android:right="12dp" android:top="12dp">
+        <shape android:shape="oval">
+            <solid android:color="#FFBDBDBD" />
+        </shape>
+    </item>
+</layer-list>

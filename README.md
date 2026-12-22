@@ -5,7 +5,7 @@ Application Android simple qui prend des photos et les enregistre directement da
 
 ## Changer le dossier
 
-Appuie sur **📁 Choisir le dossier** en haut de l'écran et sélectionne (ou crée) le
+Ouvre le menu **⋮** en haut à droite, puis **Choisir le dossier**, et sélectionne (ou crée) le
 dossier voulu, y compris sur une carte SD. Le choix est mémorisé : toutes les photos
 suivantes y sont enregistrées, même après avoir fermé l'appli ou redémarré le téléphone.
 
@@ -14,7 +14,7 @@ Tant qu'aucun dossier n'a été choisi, les photos vont dans `Pictures/MesPhotos
 
 ## Galerie par dossier
 
-Le bouton **🖼 Galerie** affiche la liste des dossiers du téléphone qui contiennent des
+Le menu **⋮** → **Galerie** affiche la liste des dossiers du téléphone qui contiennent des
 photos, avec une miniature et le nombre de photos. Le dossier de destination est en tête
 de liste (★). Appuie sur un dossier pour voir uniquement ses photos, puis sur une photo
 pour l'afficher en plein écran : glisse à gauche ou à droite pour passer aux autres photos
@@ -22,7 +22,7 @@ du même dossier.
 
 ## Déplacer automatiquement les photos de l'appareil photo
 
-Active l'interrupteur **Déplacer auto. les photos de l'appareil photo**. Ensuite, chaque
+Active l'interrupteur **Déplacement auto** (en bas à droite). Ensuite, chaque
 nouvelle photo prise avec l'appli appareil photo du téléphone (dossier `DCIM/Camera`)
 est déplacée dans le dossier choisi, même quand l'appli est fermée. Le déplacement se
 fait en général quelques secondes après la photo, et au plus tard dans les 15 minutes.
