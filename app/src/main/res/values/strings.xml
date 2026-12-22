@@ -282,4 +282,9 @@
     <string name="perm_notifications_why">Pour te dire combien de photos ont été rangées</string>
     <string name="auto_move_how_title">Comment ça marche ?</string>
     <string name="auto_move_how">1️⃣  Choisis un dossier (touche le dossier en haut).\n2️⃣  Active l\'interrupteur.\n3️⃣  Prends tes photos avec l\'appareil photo habituel du téléphone : quelques secondes plus tard, elles sont rangées dans ton dossier, même quand Photo Orbit est fermée.\n\nSeules les photos prises après l\'activation sont déplacées. L\'original n\'est effacé qu\'une fois la copie terminée.</string>
+    <string name="auto_move_chip_on">🔄 Auto · %1$d</string>
+    <string name="auto_move_chip_off">🔄 Auto</string>
+    <string name="auto_move_turn_on">✅ Activer le déplacement auto</string>
+    <string name="auto_move_turn_off">⏸ Désactiver le déplacement auto</string>
+    <string name="auto_move_open">⚙ Ouvrir l\'écran Déplacement auto</string>
 </resources>

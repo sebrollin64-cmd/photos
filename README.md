@@ -14,7 +14,7 @@ Application Android simple qui prend des photos et les enregistre directement da
   éclaircir ou assombrir.
 - **Rafale** : garde le doigt appuyé sur le bouton photo (mode Normal) ; les photos s'enchaînent
   jusqu'à ce que tu lâches (60 au plus).
-- **Dossier en un geste** : touche le nom du dossier en haut à gauche pour passer à un autre
+- **Dossier en un geste** : touche le nom du dossier en haut à gauche (même ligne que le flash) pour passer à un autre
   dossier, en créer un nouveau ou gérer tes dossiers.
 - **QR codes** : en mode Normal, l'appareil photo les repère tout seul ; touche le bandeau jaune
   pour ouvrir le lien, appeler, écrire ou copier le texte (mot de passe Wi-Fi…).
@@ -89,11 +89,11 @@ bas de la liste le fait revenir).
 
 ## Déplacer automatiquement les photos de l'appareil photo
 
-Touche **Déplacement auto ›** en bas à droite (ou menu ⋮ → **Déplacement auto**) pour l'écran
+Touche le bouton **🔄 Auto** en haut à gauche, à côté du dossier (vert quand c'est activé, avec le
+nombre de photos rangées) : **Activer / Désactiver**, ou **Ouvrir l'écran Déplacement auto**. L'écran
 dédié : 📷 appareil photo du téléphone ➜ 📁 ton dossier (touche-le pour en changer), un grand
 interrupteur, le nombre de photos rangées, les dernières photos rangées, et la liste des
-autorisations Android avec un bouton **Autoriser** pour celles qui manquent. L'interrupteur
-en bas à droite de l'écran photo fait la même chose.
+autorisations Android avec un bouton **Autoriser** pour celles qui manquent.
 
 Une fois activé, chaque nouvelle photo prise avec l'appli appareil photo du téléphone (dossier
 `DCIM/Camera`) est rangée dans le dossier choisi, même quand l'appli est fermée, en général

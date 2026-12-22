@@ -267,7 +267,7 @@ class MainActivity : ComponentActivity() {
         binding.timerButton.setOnClickListener { cycleTimer() }
         binding.lastPhoto.setOnClickListener { openLastCaptured() }
         binding.folderLabel.setOnClickListener { if (!locked) showFolderPicker() }
-        binding.autoMoveBox.setOnClickListener { startActivity(Intent(this, AutoMoveActivity::class.java)) }
+        binding.autoMoveChip.setOnClickListener { if (!locked) showAutoMoveMenu() }
         setUpBurst()
         setUpExposure()
         updateTimerButton()
@@ -288,9 +288,6 @@ class MainActivity : ComponentActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar) {}
         })
         // Click (not "checked changed") so updateUi() can set the switch without side effects
-        binding.autoMoveSwitch.setOnClickListener {
-            if (binding.autoMoveSwitch.isChecked) autoMoveEnabler.enable() else autoMoveEnabler.disable()
-        }
 
         if (allPermissionsGranted()) {
             startCamera()
@@ -396,14 +393,32 @@ class MainActivity : ComponentActivity() {
     private fun updateUi() {
         binding.folderLabel.text = PhotoStorage.name(PhotoStorage.current(this))
         val enabled = AutoMove.isEnabled(this)
-        binding.autoMoveSwitch.isChecked = enabled
-        binding.autoMoveStatus.text = if (enabled) {
-            getString(R.string.auto_move_status, AutoMove.movedCount(this))
+        binding.autoMoveChip.text = if (enabled) {
+            getString(R.string.auto_move_chip_on, AutoMove.movedCount(this))
         } else {
-            getString(R.string.auto_move_off)
+            getString(R.string.auto_move_chip_off)
         }
+        binding.autoMoveChip.setBackgroundResource(if (enabled) R.drawable.chip_auto_on else R.drawable.chip_background)
         binding.gridOverlay.visibility = if (showGrid) View.VISIBLE else View.GONE
         binding.levelView.visibility = if (showLevel) View.VISIBLE else View.GONE
+    }
+
+    // --- Auto-move chip (top left) ---
+
+    private fun showAutoMoveMenu() {
+        val enabled = AutoMove.isEnabled(this)
+        PopupMenu(this, binding.autoMoveChip).apply {
+            menu.add(0, 1, 0, if (enabled) R.string.auto_move_turn_off else R.string.auto_move_turn_on)
+            menu.add(0, 2, 1, R.string.auto_move_open)
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    1 -> if (enabled) autoMoveEnabler.disable() else autoMoveEnabler.enable()
+                    2 -> startActivity(Intent(this@MainActivity, AutoMoveActivity::class.java))
+                }
+                true
+            }
+            show()
+        }
     }
 
     // --- Quick folder switch (touch the folder name) ---
