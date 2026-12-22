@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Photos</string>
     <string name="take_photo">Prendre une photo</string>
-    <string name="choose_folder">Choisir le dossier</string>
+    <string name="choose_folder">Choisir ou créer un dossier</string>
     <string name="permission_denied">Permission refusée : impossible d\'utiliser l\'appareil photo.</string>
     <string name="auto_move_switch">Déplacer auto. les photos de l\'appareil photo</string>
     <string name="auto_move_off">Désactivé</string>

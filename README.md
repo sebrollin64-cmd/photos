@@ -31,7 +31,7 @@ Application Android simple qui prend des photos et les enregistre directement da
 
 ## Mes dossiers (où sont enregistrées les photos)
 
-Menu **⋮** → **Choisir le dossier** ouvre la liste **Mes dossiers** :
+Menu **⋮** → **Choisir ou créer un dossier** ouvre la liste **Mes dossiers** :
 
 - touche un dossier pour y enregistrer les photos (il est marqué ★) ;
 - **+ Nouveau dossier** : tape un nom, le dossier est créé dans `Pictures` et devient le dossier en cours ;
