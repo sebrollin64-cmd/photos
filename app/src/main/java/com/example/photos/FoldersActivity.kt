@@ -78,6 +78,15 @@ class FoldersActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Back from the settings screen: delete the folder we were asked to
+        waitingForAccess?.let { folder ->
+            waitingForAccess = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()) {
+                deleteWithPhotos(folder)
+            } else {
+                toast(getString(R.string.folder_delete_access_denied))
+            }
+        }
         load()
     }
 
@@ -202,8 +211,43 @@ class FoldersActivity : ComponentActivity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.folder_delete_sure_title)
             .setMessage(message)
-            .setPositiveButton(R.string.folder_delete_sure_yes) { _, _ -> deleteWithPhotos(folder) }
+            .setPositiveButton(R.string.folder_delete_sure_yes) { _, _ -> deleteWithAccess(folder) }
             .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Folder to delete once "All files access" is granted. */
+    private var waitingForAccess: SavedFolder? = null
+
+    /**
+     * Android 11+: an app may only delete a folder (and the hidden files Android leaves in it,
+     * such as trashed photos) with "All files access". Asks for it first if needed.
+     */
+    private fun deleteWithAccess(folder: SavedFolder) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || folder.treeUri != null ||
+            android.os.Environment.isExternalStorageManager()
+        ) {
+            deleteWithPhotos(folder)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.auto_move_dialog_title)
+            .setMessage(R.string.folder_delete_need_access)
+            .setPositiveButton(R.string.open_settings) { _, _ ->
+                waitingForAccess = folder
+                runCatching {
+                    startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:$packageName"),
+                        )
+                    )
+                }.onFailure {
+                    startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }
+            .setNegativeButton(R.string.folder_delete_without_access) { _, _ -> deleteWithPhotos(folder) }
+            .setNeutralButton(android.R.string.cancel, null)
             .show()
     }
 

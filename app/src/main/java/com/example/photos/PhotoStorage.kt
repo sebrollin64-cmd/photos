@@ -420,7 +420,14 @@ object PhotoStorage {
                 }
             }
             val dir = folderFile(folder) ?: return@runCatching false
-            val deleted = dir.listFiles().orEmpty().filter { it.isFile && it.delete() }.map { it.path }
+            // Files, plus hidden leftovers such as Android's trash (".trashed-…") or ".thumbnails"
+            val deleted = ArrayList<String>()
+            for (f in dir.listFiles().orEmpty()) {
+                when {
+                    f.isFile -> if (f.delete()) deleted += f.path
+                    f.name.startsWith(".") -> f.walkBottomUp().forEach { if (it.delete() && it != f) deleted += it.path }
+                }
+            }
             // Let the phone library forget the deleted files
             if (deleted.isNotEmpty()) MediaScannerConnection.scanFile(context, deleted.toTypedArray(), null, null)
             dir.delete() // only works if nothing is left (sub-folders stay)
