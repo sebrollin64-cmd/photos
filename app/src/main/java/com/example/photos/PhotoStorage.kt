@@ -303,12 +303,12 @@ object PhotoStorage {
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val path = folder.relativePath!!.trim('/')
         @Suppress("DEPRECATION")
+        val dataColumn = MediaStore.Images.Media.DATA
         val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             "${MediaStore.Images.Media.RELATIVE_PATH} = ?" to arrayOf("$path/")
         } else {
             val dir = folderFile(folder)!!.absolutePath
-            "${MediaStore.Images.Media.DATA} LIKE ? AND ${MediaStore.Images.Media.DATA} NOT LIKE ?" to
-                arrayOf("$dir/%", "$dir/%/%")
+            "$dataColumn LIKE ? AND $dataColumn NOT LIKE ?" to arrayOf("$dir/%", "$dir/%/%")
         }
         runCatching {
             resolver.query(collection, arrayOf(MediaStore.Images.Media._ID), selection, args, null)?.use { c ->
