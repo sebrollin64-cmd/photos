@@ -6,6 +6,10 @@ Application Android simple qui prend des photos et les enregistre directement da
 ## Appareil photo
 
 - Le bouton rond en bas au centre prend la photo, avec le bruit de déclencheur habituel d'Android.
+- **Flash** (en haut à droite, si la caméra en a un) : automatique → activé → désactivé.
+  Désactivé d'office en mode Nuit.
+- **Retardateur** (icône chrono en haut à droite) : désactivé → 3 s → 10 s. Un compte à
+  rebours s'affiche avec un bip par seconde ; rappuie sur le bouton photo pour l'annuler.
 - Le bouton en bas à gauche passe de la caméra arrière à la caméra avant, et inversement.
 - **Zoom** : pince l'aperçu avec deux doigts ; le niveau (ex. « 2.5× ») s'affiche un instant.
 - Au-dessus du bouton photo, une barre de modes :
@@ -40,6 +44,10 @@ de liste (★). Appuie sur un dossier pour voir uniquement ses photos, puis sur 
 pour l'afficher en plein écran : glisse à gauche ou à droite pour passer aux autres photos
 du même dossier.
 
+**Supprimer des photos** : appui long sur une photo de la grille pour la sélectionner, puis
+touche les autres ; la corbeille en haut efface la sélection (après confirmation). En plein
+écran, la corbeille en haut à droite supprime la photo affichée.
+
 La corbeille 🗑 à droite d'un dossier propose d'**effacer aussi ses photos**, ou de
 **seulement l'enlever de la galerie** (il est alors masqué ; le bouton « Réafficher » en
 bas de la liste le fait revenir).
@@ -51,6 +59,7 @@ nouvelle photo prise avec l'appli appareil photo du téléphone (dossier `DCIM/C
 est déplacée dans le dossier choisi, même quand l'appli est fermée. Le déplacement se
 fait en général quelques secondes après la photo, et au plus tard dans les 15 minutes.
 
+- Le compteur « N déplacées » repart de zéro chaque fois que tu réactives l'option.
 - Seules les photos prises **après** l'activation sont déplacées : les anciennes ne bougent pas.
 - L'original n'est supprimé qu'une fois la copie terminée et vérifiée.
 - Les vidéos ne sont pas déplacées.

@@ -79,6 +79,7 @@ object AutoMove {
         PhotoStorage.prefs(context).edit {
             putBoolean(KEY_ENABLED, true)
             putLong(KEY_SINCE, System.currentTimeMillis() / 1000)
+            putInt(KEY_MOVED_COUNT, 0) // counter starts again from 0 each time the option is turned on
         }
         schedule(context)
     }

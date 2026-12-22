@@ -85,4 +85,29 @@
         <item quantity="one">%1$d photo n\'a pas pu être effacée.</item>
         <item quantity="other">%1$d photos n\'ont pas pu être effacées.</item>
     </plurals>
+    <string name="flash">Flash</string>
+    <string name="flash_auto">Flash : automatique</string>
+    <string name="flash_on">Flash : activé</string>
+    <string name="flash_off">Flash : désactivé</string>
+    <string name="flash_night">Pas de flash en mode Nuit</string>
+    <string name="timer">Retardateur</string>
+    <string name="timer_off">Retardateur : désactivé</string>
+    <string name="timer_on">Retardateur : %1$d s</string>
+    <string name="timer_cancelled">Retardateur annulé</string>
+    <string name="delete">Supprimer</string>
+    <plurals name="photos_selected">
+        <item quantity="one">%d photo sélectionnée</item>
+        <item quantity="other">%d photos sélectionnées</item>
+    </plurals>
+    <plurals name="delete_photos_title">
+        <item quantity="one">Supprimer cette photo ?</item>
+        <item quantity="other">Supprimer ces %d photos ?</item>
+    </plurals>
+    <string name="delete_photos_message">Elles seront effacées du téléphone.</string>
+    <plurals name="photos_deleted">
+        <item quantity="one">%d photo supprimée</item>
+        <item quantity="other">%d photos supprimées</item>
+    </plurals>
+    <string name="photos_not_deleted">Suppression annulée : rien n\'a été effacé.</string>
+    <string name="gallery_select_hint">Appui long sur une photo pour en sélectionner plusieurs</string>
 </resources>

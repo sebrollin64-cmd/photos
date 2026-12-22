@@ -29,22 +29,33 @@ class PhotoActivity : ComponentActivity() {
         binding = ActivityPhotoBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.backButton.setOnClickListener { finish() }
+        binding.deleteButton.setOnClickListener {
+            photos.getOrNull(binding.pager.currentItem)?.let { deleter.confirmAndDelete(listOf(it)) }
+        }
+        binding.pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                binding.counter.text = "${position + 1} / ${photos.size}"
+            }
+        })
+        load(savedInstanceState?.getInt(EXTRA_POSITION) ?: intent.getIntExtra(EXTRA_POSITION, 0))
+    }
 
+    private var photos: List<Uri> = emptyList()
+
+    /** After a deletion: reload and stay at the same place. */
+    private val deleter = PhotoDeleter(this) { deleted ->
+        if (deleted) load(binding.pager.currentItem)
+    }
+
+    private fun load(start: Int) {
         val bucketId = intent.getLongExtra(EXTRA_BUCKET_ID, 0)
-        val start = savedInstanceState?.getInt(EXTRA_POSITION) ?: intent.getIntExtra(EXTRA_POSITION, 0)
-
         lifecycleScope.launch {
-            val photos = withContext(Dispatchers.IO) { Gallery.photos(this@PhotoActivity, bucketId) }
+            photos = withContext(Dispatchers.IO) { Gallery.photos(this@PhotoActivity, bucketId) }
             if (photos.isEmpty()) {
                 finish()
                 return@launch
             }
             binding.pager.adapter = PagerAdapter(photos)
-            binding.pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-                override fun onPageSelected(position: Int) {
-                    binding.counter.text = "${position + 1} / ${photos.size}"
-                }
-            })
             binding.pager.setCurrentItem(start.coerceIn(0, photos.size - 1), false)
             binding.counter.text = "${binding.pager.currentItem + 1} / ${photos.size}"
         }

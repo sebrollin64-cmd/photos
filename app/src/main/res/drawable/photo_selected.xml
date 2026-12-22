@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn over a photo of the grid when it is selected -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#662196F3" />
+            <stroke android:width="3dp" android:color="#FF2196F3" />
+        </shape>
+    </item>
+    <item android:width="34dp" android:height="34dp" android:gravity="center">
+        <shape android:shape="oval"><solid android:color="#FF2196F3" /></shape>
+    </item>
+    <item android:width="24dp" android:height="24dp" android:gravity="center" android:drawable="@drawable/ic_check" />
+</layer-list>

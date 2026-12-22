@@ -13,6 +13,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -50,7 +51,9 @@ class GalleryActivity : ComponentActivity() {
         setContentView(binding.root)
 
         binding.title.text = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.gallery_title)
-        binding.backButton.setOnClickListener { finish() }
+        binding.backButton.setOnClickListener { if (selected.isNotEmpty()) clearSelection() else finish() }
+        binding.headerDeleteButton.setOnClickListener { photoDeleter.confirmAndDelete(selected.toList()) }
+        onBackPressedDispatcher.addCallback(this, clearSelectionOnBack)
         binding.permissionButton.setOnClickListener { permissionLauncher.launch(Gallery.permissions) }
 
         binding.newFolderButton.visibility = View.GONE
@@ -104,7 +107,15 @@ class GalleryActivity : ComponentActivity() {
             } else {
                 val photos = withContext(Dispatchers.IO) { Gallery.photos(this@GalleryActivity, bucket) }
                 binding.subtitle.text = resources.getQuantityString(R.plurals.photo_count, photos.size, photos.size)
-                binding.list.adapter = PhotoGridAdapter(photos) { position -> openPhoto(bucket, position) }
+                selected.retainAll(photos.toSet())
+                binding.list.adapter = PhotoGridAdapter(
+                    photos, selected,
+                    onClick = { position ->
+                        if (selected.isEmpty()) openPhoto(bucket, position) else toggle(photos[position], position)
+                    },
+                    onLongClick = { position -> toggle(photos[position], position) },
+                )
+                updateSelectionHeader()
                 showEmpty(photos.isEmpty(), R.string.folder_empty)
             }
         }
@@ -113,6 +124,44 @@ class GalleryActivity : ComponentActivity() {
     private fun showEmpty(empty: Boolean, text: Int) {
         binding.empty.setText(text)
         binding.empty.visibility = if (empty) View.VISIBLE else View.GONE
+    }
+
+    // --- Select and delete photos (photo grid) ---
+
+    private val selected = linkedSetOf<android.net.Uri>()
+
+    private val photoDeleter = PhotoDeleter(this) { deleted ->
+        if (deleted) selected.clear()
+        load()
+    }
+
+    /** System "back" leaves the selection first. */
+    private val clearSelectionOnBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = clearSelection()
+    }
+
+    private fun toggle(uri: android.net.Uri, position: Int) {
+        if (!selected.remove(uri)) selected += uri
+        binding.list.adapter?.notifyItemChanged(position)
+        updateSelectionHeader()
+    }
+
+    private fun clearSelection() {
+        selected.clear()
+        binding.list.adapter?.notifyDataSetChanged()
+        updateSelectionHeader()
+    }
+
+    private fun updateSelectionHeader() {
+        if (bucketId == null) return
+        val n = selected.size
+        clearSelectionOnBack.isEnabled = n > 0
+        binding.headerDeleteButton.visibility = if (n > 0) View.VISIBLE else View.GONE
+        if (n > 0) {
+            binding.title.text = resources.getQuantityString(R.plurals.photos_selected, n, n)
+        } else {
+            binding.title.text = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.gallery_title)
+        }
     }
 
     // --- Delete a folder ---
@@ -226,8 +275,11 @@ private class FolderAdapter(
 }
 
 private class PhotoGridAdapter(
-    private val photos: List<android.net.Uri>,
+    val photos: List<android.net.Uri>,
+    /** Selected photos (managed by the activity). */
+    val selected: Set<android.net.Uri>,
     private val onClick: (Int) -> Unit,
+    private val onLongClick: (Int) -> Unit,
 ) : RecyclerView.Adapter<PhotoGridAdapter.Holder>() {
 
     class Holder(val image: SquareImageView) : RecyclerView.ViewHolder(image)
@@ -248,7 +300,16 @@ private class PhotoGridAdapter(
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         holder.image.load(photos[position]) { crossfade(true) }
+        holder.image.foreground = if (photos[position] in selected) {
+            holder.image.context.getDrawable(R.drawable.photo_selected)
+        } else {
+            null
+        }
         holder.image.setOnClickListener { onClick(holder.bindingAdapterPosition) }
+        holder.image.setOnLongClickListener {
+            onLongClick(holder.bindingAdapterPosition)
+            true
+        }
     }
 }
 

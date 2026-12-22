@@ -27,7 +27,9 @@ import androidx.core.content.edit
 import androidx.core.content.ContextCompat
 import com.example.photos.databinding.ActivityMainBinding
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaActionSound
+import android.media.ToneGenerator
 import android.graphics.Matrix
 import android.util.Size
 import android.view.MotionEvent
@@ -39,6 +41,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -96,7 +99,10 @@ class MainActivity : ComponentActivity() {
 
         binding.captureButton.setOnClickListener { takePhoto() }
         binding.menuButton.setOnClickListener { showMenu() }
-        binding.switchCameraButton.setOnClickListener { if (!busy) switchCamera() }
+        binding.switchCameraButton.setOnClickListener { if (!locked) switchCamera() }
+        binding.flashButton.setOnClickListener { cycleFlash() }
+        binding.timerButton.setOnClickListener { cycleTimer() }
+        updateTimerButton()
         binding.previewView.setOnTouchListener { v, event ->
             scaleDetector.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_UP) v.performClick()
@@ -241,6 +247,22 @@ class MainActivity : ComponentActivity() {
         get() = PhotoStorage.prefs(this).getInt("mode", ExtensionMode.NONE)
         set(value) = PhotoStorage.prefs(this).edit { putInt("mode", value) }
 
+    /** Flash: auto, on or off (ImageCapture.FLASH_MODE_*), remembered between launches. */
+    private var flashMode: Int
+        get() = PhotoStorage.prefs(this).getInt("flash", ImageCapture.FLASH_MODE_AUTO)
+        set(value) = PhotoStorage.prefs(this).edit { putInt("flash", value) }
+
+    /** Timer: 0 (off), 3 or 10 seconds, remembered between launches. */
+    private var timerSeconds: Int
+        get() = PhotoStorage.prefs(this).getInt("timer", 0)
+        set(value) = PhotoStorage.prefs(this).edit { putInt("timer", value) }
+
+    private var countdownJob: Job? = null
+    private val beeper by lazy { runCatching { ToneGenerator(AudioManager.STREAM_SYSTEM, 80) }.getOrNull() }
+
+    /** True while a photo is being taken or the timer runs: camera and mode can't change. */
+    private val locked: Boolean get() = busy || countdownJob?.isActive == true
+
     /** Phone modes (CameraX Extensions), offered only when the phone supports them. */
     private val modeLabels = linkedMapOf(
         ExtensionMode.HDR to R.string.mode_hdr,
@@ -332,6 +354,8 @@ class MainActivity : ComponentActivity() {
             it.surfaceProvider = binding.previewView.surfaceProvider
         }
         imageCapture = ImageCapture.Builder().apply {
+            // No flash for the night mode: it merges several quick shots
+            setFlashMode(if (cameraMode == MODE_NIGHT_FUSION) ImageCapture.FLASH_MODE_OFF else flashMode)
             when (cameraMode) {
                 ExtensionMode.NONE -> setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 MODE_NIGHT_FUSION -> {
@@ -354,6 +378,7 @@ class MainActivity : ComponentActivity() {
             provider.unbindAll()
             camera = provider.bindToLifecycle(this, selector, preview, imageCapture)
             zoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+            updateFlashButton()
         } catch (e: Exception) {
             Log.e(TAG, "Cannot start the camera", e)
             camera = null
@@ -396,7 +421,7 @@ class MainActivity : ComponentActivity() {
                 setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
                 setShadowLayer(4f, 0f, 1f, 0xCC000000.toInt())
                 setOnClickListener {
-                    if (mode != cameraMode && !busy) {
+                    if (mode != cameraMode && !locked) {
                         cameraMode = mode
                         bindCamera()
                     }
@@ -405,7 +430,94 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // --- Flash and timer buttons ---
+
+    private fun cycleFlash() {
+        if (cameraMode == MODE_NIGHT_FUSION) {
+            Toast.makeText(this, R.string.flash_night, Toast.LENGTH_SHORT).show()
+            return
+        }
+        flashMode = when (flashMode) {
+            ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
+            ImageCapture.FLASH_MODE_ON -> ImageCapture.FLASH_MODE_OFF
+            else -> ImageCapture.FLASH_MODE_AUTO
+        }
+        imageCapture?.flashMode = flashMode
+        updateFlashButton()
+        val text = when (flashMode) {
+            ImageCapture.FLASH_MODE_AUTO -> R.string.flash_auto
+            ImageCapture.FLASH_MODE_ON -> R.string.flash_on
+            else -> R.string.flash_off
+        }
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Shows the flash button only when the current camera has a flash. */
+    private fun updateFlashButton() {
+        val hasFlash = camera?.cameraInfo?.hasFlashUnit() == true
+        binding.flashButton.visibility = if (hasFlash) View.VISIBLE else View.GONE
+        val night = cameraMode == MODE_NIGHT_FUSION
+        binding.flashButton.setImageResource(
+            when {
+                night -> R.drawable.ic_flash_off
+                flashMode == ImageCapture.FLASH_MODE_ON -> R.drawable.ic_flash_on
+                flashMode == ImageCapture.FLASH_MODE_OFF -> R.drawable.ic_flash_off
+                else -> R.drawable.ic_flash_auto
+            }
+        )
+        binding.flashButton.alpha = if (night) 0.4f else 1f
+    }
+
+    private fun cycleTimer() {
+        if (countdownJob?.isActive == true) return
+        timerSeconds = when (timerSeconds) {
+            0 -> 3
+            3 -> 10
+            else -> 0
+        }
+        updateTimerButton()
+        Toast.makeText(
+            this,
+            if (timerSeconds == 0) getString(R.string.timer_off) else getString(R.string.timer_on, timerSeconds),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    private fun updateTimerButton() {
+        binding.timerButton.text = if (timerSeconds == 0) "" else "${timerSeconds}s"
+        binding.timerButton.alpha = if (timerSeconds == 0) 0.7f else 1f
+    }
+
     private fun takePhoto() {
+        // Pressing again during the countdown cancels it
+        if (countdownJob?.isActive == true) {
+            countdownJob?.cancel()
+            Toast.makeText(this, R.string.timer_cancelled, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (busy || imageCapture == null) return
+        val seconds = timerSeconds
+        if (seconds == 0) {
+            shoot()
+            return
+        }
+        countdownJob = lifecycleScope.launch {
+            try {
+                for (left in seconds downTo 1) {
+                    binding.countdownLabel.text = left.toString()
+                    binding.countdownLabel.visibility = View.VISIBLE
+                    beeper?.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+                    delay(1000)
+                }
+            } finally {
+                binding.countdownLabel.visibility = View.GONE
+            }
+            countdownJob = null
+            shoot()
+        }
+    }
+
+    private fun shoot() {
         val imageCapture = imageCapture ?: return
         if (busy) return
         shutterSound.play(MediaActionSound.SHUTTER_CLICK)
@@ -587,5 +699,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         cameraExecutor.shutdown()
         shutterSound.release()
+        beeper?.release()
     }
 }
