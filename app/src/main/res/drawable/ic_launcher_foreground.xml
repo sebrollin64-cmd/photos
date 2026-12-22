@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Solar system in a blue camera-lens ring: sun in the middle, planets on their orbits (inside the 66dp safe zone) -->
+<!-- Solar system in a dark lens, on a blue background like a camera: sun in the middle, planets on their orbits (inside the 66dp safe zone) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Blue camera-lens ring -->
-    <path android:fillColor="#00000000" android:strokeColor="#FF1E88E5" android:strokeWidth="4" android:pathData="M23.5,54.0a30.5,30.5 0 1 1 61.0,0a30.5,30.5 0 1 1 -61.0,0z" />
-    <path android:fillColor="#00000000" android:strokeColor="#FF0D47A1" android:strokeWidth="0.8" android:pathData="M21.4,54.0a32.6,32.6 0 1 1 65.2,0a32.6,32.6 0 1 1 -65.2,0z" />
-    <path android:fillColor="#00000000" android:strokeColor="#FF90CAF9" android:strokeWidth="0.8" android:pathData="M25.7,54.0a28.3,28.3 0 1 1 56.6,0a28.3,28.3 0 1 1 -56.6,0z" />
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.82" android:scaleY="0.82">
+    <!-- Dark lens on the big blue background -->
+    <path android:fillColor="#FF0D47A1" android:pathData="M22.0,54a32,32 0 1 1 64,0a32,32 0 1 1 -64,0z" />
+    <path android:fillColor="#FF0B1026" android:pathData="M24.0,54a30,30 0 1 1 60,0a30,30 0 1 1 -60,0z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.9" android:scaleY="0.9">
         <path android:fillColor="#00000000" android:strokeColor="#55FFFFFF" android:strokeWidth="0.8" android:pathData="M39.0,54.0a15,15 0 1 1 30,0a15,15 0 1 1 -30,0z" />
         <path android:fillColor="#00000000" android:strokeColor="#55FFFFFF" android:strokeWidth="0.8" android:pathData="M32.0,54.0a22,22 0 1 1 44,0a22,22 0 1 1 -44,0z" />
         <path android:fillColor="#00000000" android:strokeColor="#55FFFFFF" android:strokeWidth="0.8" android:pathData="M25.0,54.0a29,29 0 1 1 58,0a29,29 0 1 1 -58,0z" />
