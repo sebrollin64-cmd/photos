@@ -37,7 +37,7 @@ Menu **⋮** → **Choisir ou créer un dossier** ouvre la liste **Mes dossiers*
 - **+ Nouveau dossier** : tape un nom, le dossier est créé dans `Pictures` et devient le dossier en cours ;
 - **Autre dossier…** : choisis n'importe quel dossier du téléphone ou de la carte SD ;
 - la corbeille 🗑 propose de **supprimer le dossier du téléphone** (avec ses photos et
-  vidéos), ou de **seulement l'enlever de la liste** (tout reste alors sur le téléphone).
+  vidéos, après une deuxième confirmation), ou de **seulement l'enlever de la liste** (tout reste alors sur le téléphone).
   Les sous-dossiers et les dossiers principaux (DCIM, Pictures…) ne sont jamais supprimés. Sur Android 11 et plus, si certaines photos
   viennent d'une autre appli, Android demande une confirmation de plus.
 

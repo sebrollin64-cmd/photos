@@ -184,12 +184,27 @@ class FoldersActivity : ComponentActivity() {
                 resources.getQuantityString(R.plurals.folder_delete_message, count, count, PhotoStorage.displayPath(folder))
             ).setPositiveButton(
                 resources.getQuantityString(R.plurals.folder_delete_with_photos, count, count)
-            ) { _, _ -> deleteWithPhotos(folder) }
+            ) { _, _ -> confirmAgain(folder, count) }
         } else {
             builder.setMessage(getString(R.string.folder_delete_message_empty, PhotoStorage.displayPath(folder)))
-                .setPositiveButton(R.string.folder_delete_empty) { _, _ -> deleteWithPhotos(folder) }
+                .setPositiveButton(R.string.folder_delete_empty) { _, _ -> confirmAgain(folder, count) }
         }
         builder.show()
+    }
+
+    /** Second confirmation: deleting from the phone can't be undone. */
+    private fun confirmAgain(folder: SavedFolder, count: Int) {
+        val message = if (count > 0) {
+            resources.getQuantityString(R.plurals.folder_delete_sure_message, count, count, PhotoStorage.name(folder))
+        } else {
+            getString(R.string.folder_delete_sure_message_empty, PhotoStorage.name(folder))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.folder_delete_sure_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.folder_delete_sure_yes) { _, _ -> deleteWithPhotos(folder) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun deleteWithPhotos(folder: SavedFolder) {

@@ -167,4 +167,11 @@
         <item quantity="one">%d photo restaurée</item>
         <item quantity="other">%d photos restaurées</item>
     </plurals>
+    <string name="folder_delete_sure_title">Tu es sûr ?</string>
+    <string name="folder_delete_sure_message_empty">Le dossier « %1$s » sera supprimé du téléphone.</string>
+    <string name="folder_delete_sure_yes">Oui, supprimer</string>
+    <plurals name="folder_delete_sure_message">
+        <item quantity="one">Le dossier « %2$s » et sa photo seront supprimés du téléphone. C\'est définitif.</item>
+        <item quantity="other">Le dossier « %2$s » et ses %1$d photos seront supprimés du téléphone. C\'est définitif.</item>
+    </plurals>
 </resources>
