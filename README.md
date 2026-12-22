@@ -8,12 +8,24 @@ Application Android simple qui prend des photos et les enregistre directement da
 - Le bouton rond en bas au centre prend la photo, avec le bruit de déclencheur habituel.
   Les **boutons de volume** font la même chose.
 - **Toucher l'aperçu** fait la mise au point et règle la lumière à cet endroit (un cercle s'affiche).
-- **Zoom** : pince l'aperçu avec deux doigts.
+- **Zoom** : pince l'aperçu avec deux doigts, ou touche **0.5× / 1× / 2×** au-dessus des modes
+  (0.5× seulement si le téléphone a un objectif grand-angle).
+- **Luminosité** : après avoir touché l'aperçu, un curseur ☀ apparaît quelques secondes pour
+  éclaircir ou assombrir.
+- **Rafale** : garde le doigt appuyé sur le bouton photo (mode Normal) ; les photos s'enchaînent
+  jusqu'à ce que tu lâches (60 au plus).
+- **Dossier en un geste** : touche le nom du dossier en haut à gauche pour passer à un autre
+  dossier, en créer un nouveau ou gérer tes dossiers.
+- **QR codes** : en mode Normal, l'appareil photo les repère tout seul ; touche le bandeau jaune
+  pour ouvrir le lien, appeler, écrire ou copier le texte (mot de passe Wi-Fi…).
 - En haut à droite : **retardateur** (désactivé → 3 s → 10 s ; rappuie sur le bouton photo pour
   annuler), **flash** (auto → activé → désactivé ; pas de flash en mode Nuit), **caméra avant / arrière**
   et le menu **⋮**.
-- Menu ⋮ : **Grille** (règle des tiers) et **Format** 4:3, 16:9 ou 1:1 (la photo est cadrée
-  exactement comme l'aperçu).
+- Menu ⋮ : **Grille** (règle des tiers), **Niveau** (la ligne devient verte quand le téléphone
+  est droit), **Lire les QR codes**, **Selfie miroir** (selfies enregistrés comme dans
+  l'aperçu) et **Format** 4:3, 16:9 ou 1:1 (la photo est cadrée exactement comme l'aperçu).
+- **Raccourci rapide** : dans le volet des réglages rapides (là où il y a le Wi-Fi), touche le
+  crayon ✏ et ajoute la tuile **Photo Orbit** : elle ouvre l'appareil photo en un geste.
 - En bas à gauche : **miniature de la dernière photo ou vidéo** ; touche-la pour l'ouvrir.
 - Barre de modes au-dessus du bouton photo :
   - **Portrait** : ML Kit repère la ou les personnes et floute le fond ; un curseur **Flou**
@@ -31,31 +43,41 @@ Application Android simple qui prend des photos et les enregistre directement da
 
 ## Mes dossiers (où sont enregistrées les photos)
 
-Menu **⋮** → **Choisir ou créer un dossier** ouvre la liste **Mes dossiers** :
+Touche le nom du dossier en haut de l'écran, ou menu **⋮** → **Choisir ou créer un dossier**.
+L'écran **Mes dossiers** montre en jaune où vont tes prochaines photos, puis tes dossiers en
+cartes, avec leur dernière photo (ou un emoji assorti au nom quand ils sont vides) :
 
-- touche un dossier pour y enregistrer les photos (il est marqué ★) ;
-- **+ Nouveau dossier** : tape un nom, le dossier est créé dans `Pictures` et devient le dossier en cours ;
-- **Autre dossier…** : choisis n'importe quel dossier du téléphone ou de la carte SD ;
-- la corbeille 🗑 propose de **supprimer le dossier du téléphone** (avec ses photos et
-  vidéos, après une deuxième confirmation), ou de **seulement l'enlever de la liste** (tout reste alors sur le téléphone).
-  Les sous-dossiers et les dossiers principaux (DCIM, Pictures…) ne sont jamais supprimés. Sur Android 11 et plus, si certaines photos
-  viennent d'une autre appli, Android demande une confirmation de plus.
+- touche une carte pour y ranger tes prochaines photos (marquée **✓ Actif**) ;
+- **+ Nouveau dossier** : tape un nom ou choisis une idée (Vacances, Famille, Animaux…) ;
+- **⋮** sur une carte : **Ranger les photos ici**, **Renommer**, **Supprimer le dossier** ;
+- **Choisir un autre dossier du téléphone…** : n'importe quel dossier du téléphone ou de la carte SD.
+
+Supprimer propose de **supprimer le dossier du téléphone** (avec ses photos et vidéos, après
+une deuxième confirmation), ou de **seulement l'enlever de la liste** (tout reste sur le
+téléphone). Les sous-dossiers et les dossiers principaux (DCIM, Pictures…) ne sont jamais
+supprimés. Renommer et supprimer un dossier demandent, sur Android 11 et plus, l'autorisation
+« Accès à tous les fichiers ».
 
 Il faut garder au moins un dossier dans la liste. Par défaut : `Pictures/MesPhotos`.
 
 ## Galerie par dossier
 
 Le menu **⋮** → **Galerie** affiche la liste des dossiers du téléphone qui contiennent des
-photos, avec une miniature et le nombre de photos. Le dossier de destination est en tête
+photos ou des vidéos (▶ sur les vidéos), avec une miniature et le nombre de photos. Le dossier de destination est en tête
 de liste (★). Appuie sur un dossier pour voir uniquement ses photos, puis sur une photo
 pour l'afficher en plein écran : glisse à gauche ou à droite pour passer aux autres photos
 du même dossier.
 
-En plein écran : **pince ou touche deux fois** pour zoomer, et les boutons en haut pour
-**partager** ou **supprimer** la photo.
+En plein écran : **pince ou touche deux fois** pour zoomer ; ▶ lance une vidéo. En bas :
+**Partager**, **Favori** ♥ (dossier « ♥ Favoris » en tête de la galerie), **Retoucher**,
+**Infos** (date, taille, appareil, réglages, lieu avec « Voir sur la carte ») et **Supprimer**.
+
+**Retoucher** : **Pivoter**, **Recadrer** (libre, 1:1, 4:3, 16:9…, glisse les coins), **Filtres**
+(Noir et blanc, Sépia, Éclatant, Chaud, Froid, Lumineux, Rétro). **Enregistrer** crée une
+copie retouchée à côté de l'original, qui n'est jamais modifié.
 
 **Sélection** : appui long sur une photo de la grille, puis touche les autres. En haut :
-**partager**, **déplacer ou copier** vers un de tes dossiers, **supprimer**.
+**partager**, **favori** ♥, **déplacer ou copier** vers un de tes dossiers, **supprimer**.
 
 **Corbeille** (Android 11 et plus) : les photos supprimées vont dans la corbeille et y restent
 30 jours. Le bouton **Corbeille** en bas de la liste des dossiers permet de les **restaurer**
@@ -67,12 +89,17 @@ bas de la liste le fait revenir).
 
 ## Déplacer automatiquement les photos de l'appareil photo
 
-Active l'interrupteur **Déplacement auto** (en bas à droite). Ensuite, chaque
-nouvelle photo prise avec l'appli appareil photo du téléphone (dossier `DCIM/Camera`)
-est déplacée dans le dossier choisi, même quand l'appli est fermée. Le déplacement se
-fait en général quelques secondes après la photo, et au plus tard dans les 15 minutes.
+Touche **Déplacement auto ›** en bas à droite (ou menu ⋮ → **Déplacement auto**) pour l'écran
+dédié : 📷 appareil photo du téléphone ➜ 📁 ton dossier (touche-le pour en changer), un grand
+interrupteur, le nombre de photos rangées, les dernières photos rangées, et la liste des
+autorisations Android avec un bouton **Autoriser** pour celles qui manquent. L'interrupteur
+en bas à droite de l'écran photo fait la même chose.
 
-- Le compteur « N déplacées » repart de zéro chaque fois que tu réactives l'option.
+Une fois activé, chaque nouvelle photo prise avec l'appli appareil photo du téléphone (dossier
+`DCIM/Camera`) est rangée dans le dossier choisi, même quand l'appli est fermée, en général
+quelques secondes après la photo et au plus tard dans les 15 minutes.
+
+- Le compteur « N rangées » repart de zéro chaque fois que tu réactives l'option.
 - Seules les photos prises **après** l'activation sont déplacées : les anciennes ne bougent pas.
 - L'original n'est supprimé qu'une fois la copie terminée et vérifiée.
 - Les **vidéos** sont déplacées aussi.
