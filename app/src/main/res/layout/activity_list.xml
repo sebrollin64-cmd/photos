@@ -95,4 +95,30 @@
             android:textSize="16sp"
             android:visibility="gone" />
     </FrameLayout>
+
+    <!-- Only on the "Mes dossiers" screen -->
+    <LinearLayout
+        android:id="@+id/footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="8dp"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/newFolderButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:text="@string/new_folder_button" />
+
+        <Button
+            android:id="@+id/pickFolderButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="@string/pick_folder_button" />
+    </LinearLayout>
 </LinearLayout>

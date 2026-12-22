@@ -33,4 +33,40 @@
         <item quantity="one">%d photo</item>
         <item quantity="other">%d photos</item>
     </plurals>
+    <string name="switch_camera">Changer de caméra</string>
+    <string name="mode_normal">Normal</string>
+    <string name="mode_portrait">Portrait</string>
+    <string name="mode_night">Nuit</string>
+    <string name="mode_hdr">HDR</string>
+    <string name="mode_unavailable">Ce mode n\'est pas disponible sur cette caméra.</string>
+    <string name="folders_title">Mes dossiers</string>
+    <string name="folders_subtitle">Touche un dossier pour y enregistrer les photos</string>
+    <string name="folder_chosen">Dossier : %1$s</string>
+    <string name="new_folder_button">+ Nouveau dossier</string>
+    <string name="pick_folder_button">Autre dossier…</string>
+    <string name="new_folder_title">Nouveau dossier</string>
+    <string name="new_folder_message">Le dossier sera créé dans Pictures.</string>
+    <string name="new_folder_hint">Nom du dossier</string>
+    <string name="new_folder_create">Créer</string>
+    <string name="new_folder_done">Dossier créé : %1$s. Les photos y seront enregistrées.</string>
+    <string name="folder_delete">Supprimer le dossier</string>
+    <string name="folder_delete_title">Supprimer « %1$s » ?</string>
+    <string name="folder_delete_message_empty">Ce dossier ne contient aucune photo.\n%1$s</string>
+    <string name="folder_delete_list_only">Seulement l\'enlever de la liste</string>
+    <string name="folder_removed">« %1$s » enlevé de la liste. Les photos sont toujours sur le téléphone.</string>
+    <string name="folder_deleted_with_photos">« %1$s » et ses photos ont été effacés.</string>
+    <string name="folder_delete_cancelled">Suppression annulée : rien n\'a été effacé.</string>
+    <string name="folder_keep_one">Il faut garder au moins un dossier dans la liste.</string>
+    <plurals name="folder_delete_message">
+        <item quantity="one">Ce dossier contient %1$d photo.\n%2$s\n\nVeux-tu aussi l\'effacer du téléphone, ou seulement enlever le dossier de la liste ?</item>
+        <item quantity="other">Ce dossier contient %1$d photos.\n%2$s\n\nVeux-tu aussi les effacer du téléphone, ou seulement enlever le dossier de la liste ?</item>
+    </plurals>
+    <plurals name="folder_delete_with_photos">
+        <item quantity="one">Effacer aussi la photo</item>
+        <item quantity="other">Effacer aussi les %1$d photos</item>
+    </plurals>
+    <plurals name="folder_delete_partial">
+        <item quantity="one">%1$d photo n\'a pas pu être effacée : le dossier reste dans la liste.</item>
+        <item quantity="other">%1$d photos n\'ont pas pu être effacées : le dossier reste dans la liste.</item>
+    </plurals>
 </resources>

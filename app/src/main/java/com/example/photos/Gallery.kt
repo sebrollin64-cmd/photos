@@ -125,9 +125,7 @@ object Gallery {
 
     /** The destination folder as a path like "Pictures/MesPhotos" (internal storage only). */
     private fun destinationPath(context: Context): String? {
-        val folder = PhotoStorage.chosenFolder(context)
-            ?: return "${Environment.DIRECTORY_PICTURES}/${PhotoStorage.FOLDER_NAME}"
-        val name = PhotoStorage.displayName(context, folder)
-        return if (name.startsWith("Carte SD/")) null else name.trim('/')
+        val path = PhotoStorage.displayName(context)
+        return if (path.startsWith("Carte SD/")) null else path.trim('/')
     }
 }

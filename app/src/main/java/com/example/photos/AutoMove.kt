@@ -124,8 +124,7 @@ object AutoMove {
     /** Moves the new camera photos. Returns how many were moved. */
     fun moveNewCameraPhotos(context: Context): Int = synchronized(lock) {
         if (!isEnabled(context) || !hasPermissions(context)) return 0
-        val destination = PhotoStorage.chosenFolder(context)
-        if (PhotoStorage.isCameraFolder(destination)) {
+        if (PhotoStorage.isCameraFolder(PhotoStorage.current(context))) {
             Log.w(TAG, "Destination is the camera folder: nothing to do")
             return 0
         }

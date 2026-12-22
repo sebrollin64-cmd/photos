@@ -1,7 +1,9 @@
 package com.example.photos
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -11,44 +13,143 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 
 /**
- * Where photos go: the folder the user picked, or Pictures/MesPhotos by default.
- * Shared by the camera screen and the automatic mover.
+ * A destination folder in the user's list.
+ * Either a path in the phone storage created by the app (e.g. "Pictures/Vacances"),
+ * or a folder picked with the Android folder picker ([treeUri]).
+ */
+data class SavedFolder(
+    val relativePath: String? = null,
+    val treeUri: Uri? = null,
+) {
+    val id: String get() = if (treeUri != null) "tree:$treeUri" else "path:$relativePath"
+}
+
+/**
+ * The list of destination folders and the current one.
+ * Shared by the camera screen, the folder list and the automatic mover.
  */
 object PhotoStorage {
 
     private const val TAG = "PhotoStorage"
 
-    /**
-     * Dossier par défaut (dans "Pictures") tant qu'aucun dossier n'a été choisi.
-     * Résultat sur le téléphone : /storage/emulated/0/Pictures/MesPhotos
-     */
+    /** Folder used when the list is empty: /storage/emulated/0/Pictures/MesPhotos */
     const val FOLDER_NAME = "MesPhotos"
+    val DEFAULT_FOLDER = SavedFolder(relativePath = "${Environment.DIRECTORY_PICTURES}/$FOLDER_NAME")
 
-    private const val KEY_FOLDER_URI = "folder_uri"
+    private const val KEY_FOLDERS = "folders"
+    private const val KEY_SELECTED = "selected_folder"
+    private const val KEY_OLD_FOLDER_URI = "folder_uri" // before the list existed
+
+    private val INVALID_NAME_CHARS = Regex("""[\\/:*?"<>|]""")
 
     fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    /** Folder picked by the user, or null for the default folder. Forgets it if access was lost. */
-    fun chosenFolder(context: Context): Uri? {
-        val uri = prefs(context).getString(KEY_FOLDER_URI, null)?.let(Uri::parse) ?: return null
-        val stillGranted = context.contentResolver.persistedUriPermissions.any {
-            it.uri == uri && it.isWritePermission
+    // --- The list ---
+
+    fun folders(context: Context): List<SavedFolder> {
+        val prefs = prefs(context)
+        val json = prefs.getString(KEY_FOLDERS, null)
+        if (json == null) {
+            // First launch, or update from the version with a single chosen folder
+            val old = prefs.getString(KEY_OLD_FOLDER_URI, null)?.let(Uri::parse)
+            val initial = listOfNotNull(DEFAULT_FOLDER, old?.let { SavedFolder(treeUri = it) })
+            save(context, initial)
+            prefs.edit {
+                remove(KEY_OLD_FOLDER_URI)
+                putString(KEY_SELECTED, initial.last().id)
+            }
+            return initial
         }
-        if (!stillGranted) {
-            setChosenFolder(context, null)
-            return null
+        val array = JSONArray(json)
+        val list = (0 until array.length()).map { i ->
+            val o = array.getJSONObject(i)
+            SavedFolder(
+                relativePath = o.optString("path").ifEmpty { null },
+                treeUri = o.optString("tree").ifEmpty { null }?.let(Uri::parse),
+            )
         }
-        return uri
+        // Forget picked folders Android no longer lets us write to
+        val granted = context.contentResolver.persistedUriPermissions
+            .filter { it.isWritePermission }.map { it.uri }.toSet()
+        val usable = list.filter { it.treeUri == null || it.treeUri in granted }
+        if (usable.size != list.size) save(context, usable)
+        return usable
     }
 
-    fun setChosenFolder(context: Context, uri: Uri?) =
-        prefs(context).edit { putString(KEY_FOLDER_URI, uri?.toString()) }
+    private fun save(context: Context, list: List<SavedFolder>) {
+        val array = JSONArray()
+        list.forEach { f ->
+            array.put(JSONObject().apply {
+                f.relativePath?.let { put("path", it) }
+                f.treeUri?.let { put("tree", it.toString()) }
+            })
+        }
+        prefs(context).edit { putString(KEY_FOLDERS, array.toString()) }
+    }
+
+    /** The folder photos are saved to. */
+    fun current(context: Context): SavedFolder {
+        val list = folders(context)
+        val selected = prefs(context).getString(KEY_SELECTED, null)
+        return list.firstOrNull { it.id == selected } ?: list.firstOrNull() ?: DEFAULT_FOLDER.also {
+            save(context, listOf(it))
+        }
+    }
+
+    fun select(context: Context, folder: SavedFolder) {
+        if (folders(context).none { it.id == folder.id }) save(context, folders(context) + folder)
+        prefs(context).edit { putString(KEY_SELECTED, folder.id) }
+    }
+
+    /** Removes the folder from the list (photos are not touched). */
+    fun remove(context: Context, folder: SavedFolder) {
+        val wasCurrent = current(context).id == folder.id
+        save(context, folders(context).filter { it.id != folder.id })
+        folder.treeUri?.let { uri ->
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+        }
+        if (wasCurrent) folders(context).firstOrNull()?.let { select(context, it) }
+    }
+
+    /** Checks a new folder name. Returns an error message, or null if the name is fine. */
+    fun checkNewName(context: Context, name: String): String? {
+        val clean = name.trim()
+        return when {
+            clean.isEmpty() -> "Tape un nom de dossier."
+            clean.startsWith(".") -> "Le nom ne peut pas commencer par un point."
+            INVALID_NAME_CHARS.containsMatchIn(clean) -> "Caractères interdits : \\ / : * ? \" < > |"
+            folders(context).any { it.relativePath.equals("${Environment.DIRECTORY_PICTURES}/$clean", true) } ->
+                "Ce dossier est déjà dans la liste."
+            else -> null
+        }
+    }
+
+    /** Creates Pictures/[name], adds it to the list and makes it the current folder. */
+    fun create(context: Context, name: String): SavedFolder {
+        val folder = SavedFolder(relativePath = "${Environment.DIRECTORY_PICTURES}/${name.trim()}")
+        // On Android 10+ the folder really appears with its first photo; create it now when allowed
+        runCatching { folderFile(folder)?.mkdirs() }
+        select(context, folder)
+        return folder
+    }
+
+    @Suppress("DEPRECATION")
+    private fun folderFile(folder: SavedFolder): File? =
+        folder.relativePath?.let { File(Environment.getExternalStorageDirectory(), it) }
+
+    // --- Names ---
 
     /** Path inside its volume, e.g. "primary:DCIM/Vacances" -> "DCIM/Vacances". */
     private fun treePath(uri: Uri): String {
@@ -56,8 +157,12 @@ object PhotoStorage {
         return docId.substringAfter(':', docId)
     }
 
-    fun displayName(context: Context, uri: Uri? = chosenFolder(context)): String {
-        uri ?: return "${Environment.DIRECTORY_PICTURES}/$FOLDER_NAME"
+    fun name(folder: SavedFolder): String =
+        displayPath(folder).substringAfterLast('/').ifEmpty { displayPath(folder) }
+
+    fun displayPath(folder: SavedFolder): String {
+        folder.relativePath?.let { return it }
+        val uri = folder.treeUri!!
         val docId = DocumentsContract.getTreeDocumentId(uri)
         val path = treePath(uri)
         val volume = docId.substringBefore(':', "")
@@ -67,12 +172,16 @@ object PhotoStorage {
         }
     }
 
+    fun displayName(context: Context): String = displayPath(current(context))
+
     /** True if the folder is the phone camera folder (or inside it): auto-move can't target it. */
-    fun isCameraFolder(uri: Uri?): Boolean {
-        uri ?: return false
-        val path = treePath(uri).trim('/').lowercase()
+    fun isCameraFolder(folder: SavedFolder): Boolean {
+        val path = (folder.relativePath ?: folder.treeUri?.let(::treePath) ?: return false)
+            .trim('/').lowercase()
         return path == "dcim/camera" || path.startsWith("dcim/camera/")
     }
+
+    // --- Writing a photo ---
 
     /** A new image being written to the destination folder. */
     class NewImage(
@@ -94,58 +203,51 @@ object PhotoStorage {
     }
 
     /**
-     * Creates a new image named [fileName] (with extension) in the destination folder.
+     * Creates a new image named [fileName] (with extension) in the current folder.
      * Returns null if the folder can't be written to.
      */
     fun newImage(context: Context, fileName: String, mimeType: String, dateTakenMillis: Long): NewImage? {
         val resolver = context.contentResolver
-        val folder = chosenFolder(context)
+        val folder = current(context)
         try {
-            if (folder != null) {
-                // Folder picked by the user (Storage Access Framework)
-                val parent = DocumentsContract.buildDocumentUriUsingTree(
-                    folder, DocumentsContract.getTreeDocumentId(folder)
-                )
-                val doc = DocumentsContract.createDocument(resolver, parent, mimeType, fileName)
-                    ?: return null
+            val tree = folder.treeUri
+            if (tree != null) {
+                // Folder picked with the Android folder picker
+                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val doc = DocumentsContract.createDocument(resolver, parent, mimeType, fileName) ?: return null
                 val stream = resolver.openOutputStream(doc)
                 if (stream == null) {
                     runCatching { DocumentsContract.deleteDocument(resolver, doc) }
                     return null
                 }
-                return NewImage(stream, onCommit = {}, onAbort = {
-                    DocumentsContract.deleteDocument(resolver, doc)
-                })
+                return NewImage(stream, onCommit = {}, onAbort = { DocumentsContract.deleteDocument(resolver, doc) })
             }
 
+            val relativePath = folder.relativePath!!
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // Android 10+: MediaStore, in Pictures/MesPhotos
+                // Android 10+: MediaStore
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, mimeType)
                     put(MediaStore.Images.Media.DATE_TAKEN, dateTakenMillis)
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$FOLDER_NAME")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
-                val item = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: return null
+                val item = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
                 val stream = resolver.openOutputStream(item)
                 if (stream == null) {
                     resolver.delete(item, null, null)
                     return null
                 }
                 return NewImage(stream, onCommit = {
-                    resolver.update(item, ContentValues().apply {
-                        put(MediaStore.Images.Media.IS_PENDING, 0)
-                    }, null, null)
+                    resolver.update(item, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
                 }, onAbort = {
                     resolver.delete(item, null, null)
                 })
             }
 
             // Android 9 and older: write the file directly
-            @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), FOLDER_NAME)
+            val dir = folderFile(folder)!!
             if (!dir.exists()) dir.mkdirs()
             val file = uniqueFile(dir, fileName)
             return NewImage(FileOutputStream(file), onCommit = {
@@ -171,5 +273,87 @@ object PhotoStorage {
             n++
         }
         return file
+    }
+
+    // --- Photos inside a folder (count, delete) ---
+
+    /** The photos directly inside [folder]. */
+    fun photosIn(context: Context, folder: SavedFolder): List<Uri> {
+        val resolver = context.contentResolver
+        val result = ArrayList<Uri>()
+        val tree = folder.treeUri
+        if (tree != null) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            runCatching {
+                resolver.query(
+                    children,
+                    arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_MIME_TYPE),
+                    null, null, null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        if (c.getString(1)?.startsWith("image/") == true) {
+                            result += DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+                        }
+                    }
+                }
+            }
+            return result
+        }
+
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val path = folder.relativePath!!.trim('/')
+        @Suppress("DEPRECATION")
+        val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "${MediaStore.Images.Media.RELATIVE_PATH} = ?" to arrayOf("$path/")
+        } else {
+            val dir = folderFile(folder)!!.absolutePath
+            "${MediaStore.Images.Media.DATA} LIKE ? AND ${MediaStore.Images.Media.DATA} NOT LIKE ?" to
+                arrayOf("$dir/%", "$dir/%/%")
+        }
+        runCatching {
+            resolver.query(collection, arrayOf(MediaStore.Images.Media._ID), selection, args, null)?.use { c ->
+                while (c.moveToNext()) result += ContentUris.withAppendedId(collection, c.getLong(0))
+            }
+        }
+        return result
+    }
+
+    /**
+     * Deletes the photos inside [folder]. Returns the photos Android would not let
+     * the app delete directly (Android 11+ can delete them after asking the user).
+     */
+    fun deletePhotos(context: Context, folder: SavedFolder): List<Uri> {
+        val resolver = context.contentResolver
+        val notDeleted = ArrayList<Uri>()
+        for (uri in photosIn(context, folder)) {
+            val ok = try {
+                if (folder.treeUri != null) {
+                    DocumentsContract.deleteDocument(resolver, uri)
+                } else {
+                    resolver.delete(uri, null, null) > 0
+                }
+            } catch (e: Exception) {
+                false
+            }
+            if (!ok) notDeleted += uri
+        }
+        if (notDeleted.isEmpty()) deleteFolderIfEmpty(context, folder)
+        return notDeleted
+    }
+
+    /** Removes the (now empty) folder itself, when Android allows it. */
+    fun deleteFolderIfEmpty(context: Context, folder: SavedFolder) {
+        runCatching {
+            val tree = folder.treeUri
+            if (tree != null) {
+                val doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val empty = context.contentResolver.query(children, null, null, null, null)?.use { it.count == 0 } ?: false
+                if (empty) DocumentsContract.deleteDocument(context.contentResolver, doc)
+            } else {
+                val dir = folderFile(folder)
+                if (dir != null && dir.list()?.isEmpty() == true) dir.delete()
+            }
+        }
     }
 }

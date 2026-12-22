@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Small camera with a lens -->
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M15,8.5h-1l-0.8,-0.8h-2.4l-0.8,0.8H9c-0.6,0 -1,0.4 -1,1v5c0,0.6 0.4,1 1,1h6c0.6,0 1,-0.4 1,-1v-5C16,8.9 15.6,8.5 15,8.5zM12,10.3a1.7,1.7 0 1,0 0.01,0z" />
+    <!-- Two turning arrows -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6"
+        android:pathData="M3.5,10.5A8.6,8.6 0,0 1,19 6.5" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M21,4.2L20.8,9.2L16.3,7.4z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6"
+        android:pathData="M20.5,13.5A8.6,8.6 0,0 1,5 17.5" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3,19.8L3.2,14.8L7.7,16.6z" />
+</vector>

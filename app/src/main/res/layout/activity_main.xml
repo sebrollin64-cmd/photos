@@ -44,6 +44,30 @@
             android:contentDescription="@string/menu"
             android:src="@drawable/ic_more_vert" />
 
+        <!-- Above the shutter: modes the phone supports (filled in by the code) -->
+        <LinearLayout
+            android:id="@+id/modeBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="124dp"
+            android:orientation="horizontal"
+            android:visibility="gone" />
+
+        <!-- Bottom left: front / back camera -->
+        <ImageButton
+            android:id="@+id/switchCameraButton"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="28dp"
+            android:layout_marginBottom="43dp"
+            android:background="@drawable/round_button"
+            android:contentDescription="@string/switch_camera"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_switch_camera"
+            android:visibility="invisible" />
+
         <!-- Bottom center: round shutter button, no text -->
         <ImageButton
             android:id="@+id/captureButton"
